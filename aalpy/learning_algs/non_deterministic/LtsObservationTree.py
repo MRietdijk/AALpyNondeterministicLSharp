@@ -134,7 +134,7 @@ class LtsObservationTree:
 
         hypothesis = self.build_hypothesis()
 
-        new_statistics['completeness_query_calls'] = self.oracle.num_comp_queries
+        new_statistics['output_query_calls'] = self.oracle.num_output_queries
         new_statistics['equivalence_query_calls'] = self.oracle.num_equiv_queries
         new_statistics['nr_of_tree_states'] = self.__get_nr_of_states()
         new_statistics['nr_of_hypothesis_states'] = len(hypothesis.states)
@@ -233,7 +233,7 @@ class LtsObservationTree:
         access_sequence = self.get_access_sequence(node)
         output_set = node.outputs()
 
-        query_result = self.oracle.completeness_query(access_sequence, output_set)
+        query_result = self.oracle.output_query(access_sequence, output_set)
 
         if query_result == None:
             node.mark_complete()

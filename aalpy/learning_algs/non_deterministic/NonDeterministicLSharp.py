@@ -56,7 +56,7 @@ class NonDeterministicLSharp():
         Returns the statistics of the observation tree, which holds metrics like:
          - Number of tree states
          - Equivalence query calls
-         - Completeness query calls
+         - Output query calls
          - etc.
         :returns dict[str, float|int]: The statistics.
         """

@@ -10,10 +10,10 @@ class PerfectKnowledgeLtsOracle(LtsOracle):
         super().__init__(input_alphabet, sul)
         self.model_under_learning = model_under_learning
 
-    def completeness_query(self, trace: list[In | Out], outputs: set[Out]) -> Out | None:
+    def output_query(self, trace: list[In | Out], outputs: set[Out]) -> Out | None:
         model = self.model_under_learning
         self.num_queries += 1
-        self.num_comp_queries += 1
+        self.num_output_queries += 1
         states = model.after(model.initial_state, trace)
         if not states:
             raise ValueError(f"{trace} is not a trace of the model")

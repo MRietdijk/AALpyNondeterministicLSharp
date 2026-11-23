@@ -77,20 +77,20 @@ class PerfectKnowledgeCompletenessOracleTests(unittest.TestCase):
 
     def test_complete_output_set(self):
         oracle = make_oracle()
-        self.assertIsNone(oracle.completeness_query([In('coin')], {Out('coffee'), Out('tea')}))
-        self.assertIsNone(oracle.completeness_query([], {QUIESCENCE}))
+        self.assertIsNone(oracle.output_query([In('coin')], {Out('coffee'), Out('tea')}))
+        self.assertIsNone(oracle.output_query([], {QUIESCENCE}))
 
     def test_incomplete_output_set(self):
         oracle = make_oracle()
-        self.assertEqual(oracle.completeness_query([In('coin')], {Out('coffee')}), Out('tea'))
-        self.assertEqual(oracle.completeness_query([], set()), QUIESCENCE)
+        self.assertEqual(oracle.output_query([In('coin')], {Out('coffee')}), Out('tea'))
+        self.assertEqual(oracle.output_query([], set()), QUIESCENCE)
 
     def test_invalid_queries_raise(self):
         oracle = make_oracle()
         with self.assertRaises(ValueError):
-            oracle.completeness_query([In('coin'), In('coin')], set())
+            oracle.output_query([In('coin'), In('coin')], set())
         with self.assertRaises(ValueError):
-            oracle.completeness_query([In('coin')], {Out('coffee'), Out('milk')})
+            oracle.output_query([In('coin')], {Out('coffee'), Out('milk')})
 
     def test_equivalent_hypothesis(self):
         self.assertIsNone(make_oracle().find_cex(coffee_machine_sa()))
