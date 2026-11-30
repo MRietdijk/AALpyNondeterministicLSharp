@@ -2,7 +2,7 @@ import unittest
 
 from aalpy.automata.Lts import Lts, SuspensionAutomaton, In, Out, QUIESCENCE
 from aalpy.oracles import PerfectKnowledgeLtsOracle
-from aalpy.SULs import LtsAutomatonSUL
+from aalpy.SULs import LtsSUL
 from aalpy.utils import suspension_automaton_from_lts
 
 
@@ -34,7 +34,7 @@ def internal_choice():
 
 
 def suspension_traces_equal(lts, sa):
-    oracle = PerfectKnowledgeLtsOracle(lts.get_input_alphabet(), LtsAutomatonSUL(lts), lts)
+    oracle = PerfectKnowledgeLtsOracle(lts.get_input_alphabet(), LtsSUL(lts), lts)
     return oracle.find_cex(sa) is None
 
 

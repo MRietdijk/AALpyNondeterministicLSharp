@@ -2,7 +2,7 @@ import unittest
 
 from aalpy.automata.Lts import Lts, SuspensionAutomaton, In, Out, QUIESCENCE
 from aalpy.oracles import PerfectKnowledgeLtsOracle
-from aalpy.SULs import LtsAutomatonSUL
+from aalpy.SULs import LtsSUL
 
 
 def coffee_machine():
@@ -41,7 +41,7 @@ def coffee_machine_sa_wrong_quiescence():
 
 def make_oracle():
     model = coffee_machine()
-    return PerfectKnowledgeLtsOracle(model.get_input_alphabet(), LtsAutomatonSUL(model), model)
+    return PerfectKnowledgeLtsOracle(model.get_input_alphabet(), LtsSUL(model), model)
 
 
 class LtsQuiescenceTests(unittest.TestCase):
@@ -50,13 +50,13 @@ class LtsQuiescenceTests(unittest.TestCase):
         model = coffee_machine()
         s0, s1 = model.states[0], model.states[1]
         self.assertEqual(model.out({s0}), {QUIESCENCE})
-        self.assertEqual(model.after(s0, [QUIESCENCE]), {s0})
-        self.assertEqual(model.after(s1, [QUIESCENCE]), set())
+        self.assertEqual(model.state_after(s0, [QUIESCENCE]), {s0})
+        self.assertEqual(model.state_after(s1, [QUIESCENCE]), set())
 
     def test_explicit_quiescence_in_suspension_automaton(self):
         sa = coffee_machine_sa_wrong_quiescence()
         q1, q2 = sa.states[1], sa.states[2]
-        self.assertEqual(sa.after(q2, [QUIESCENCE]), {q1})
+        self.assertEqual(sa.state_after(q2, [QUIESCENCE]), {q1})
         self.assertIn(QUIESCENCE, sa.out({q2}))
         self.assertNotIn(QUIESCENCE, sa.out({q1}))
 
@@ -73,24 +73,7 @@ class LtsQuiescenceTests(unittest.TestCase):
             SuspensionAutomaton.from_state_setup({'q0': {('!', 'a'): ['q0', 'q1']}, 'q1': {('!', 'δ'): ['q1']}}).validate()
 
 
-class PerfectKnowledgeCompletenessOracleTests(unittest.TestCase):
-
-    def test_complete_output_set(self):
-        oracle = make_oracle()
-        self.assertIsNone(oracle.output_query([In('coin')], {Out('coffee'), Out('tea')}))
-        self.assertIsNone(oracle.output_query([], {QUIESCENCE}))
-
-    def test_incomplete_output_set(self):
-        oracle = make_oracle()
-        self.assertEqual(oracle.output_query([In('coin')], {Out('coffee')}), Out('tea'))
-        self.assertEqual(oracle.output_query([], set()), QUIESCENCE)
-
-    def test_invalid_queries_raise(self):
-        oracle = make_oracle()
-        with self.assertRaises(ValueError):
-            oracle.output_query([In('coin'), In('coin')], set())
-        with self.assertRaises(ValueError):
-            oracle.output_query([In('coin')], {Out('coffee'), Out('milk')})
+class PerfectKnowledgeLtsOracleTests(unittest.TestCase):
 
     def test_equivalent_hypothesis(self):
         self.assertIsNone(make_oracle().find_cex(coffee_machine_sa()))

@@ -4,7 +4,7 @@ from aalpy.automata.MealyMachine import MealyMachine
 from aalpy.learning_algs.deterministic.LSharp import run_Lsharp
 from aalpy.learning_algs.non_deterministic.NonDeterministicLSharp import NonDeterministicLSharp
 from aalpy.oracles import PerfectKnowledgeEqOracle
-from aalpy.SULs import LtsAutomatonSUL, MealySUL
+from aalpy.SULs import LtsSUL, MealySUL
 from aalpy.utils import load_automaton_from_file, mealy_machine_to_lts
 
 DOT_MODELS_DIR = Path(__file__).resolve().parents[2] / 'DotModels'
@@ -19,7 +19,7 @@ def print_result(title: str, result_non_deterministic: int | float, result_l_sha
 
 def benchmark_mealy_machine(mealy: MealyMachine):
     lts = mealy_machine_to_lts(mealy)
-    lts_sul = LtsAutomatonSUL(lts)
+    lts_sul = LtsSUL(lts)
 
     sul_mealy = MealySUL(mealy)
     eq_oracle = PerfectKnowledgeEqOracle(mealy.get_input_alphabet(), sul_mealy, mealy)

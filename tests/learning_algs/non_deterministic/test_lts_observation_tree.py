@@ -2,9 +2,9 @@ import unittest
 from itertools import combinations
 
 from aalpy.automata.Lts import Lts, In, Out, QUIESCENCE, Trace
-from aalpy.SULs.LtsAutomatonSUL import LtsAutomatonSUL
+from aalpy.SULs import LtsSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
-from aalpy.oracles.PerfectKnowledgeLtsOracle import PerfectKnowledgeLtsOracle
+from aalpy.oracles import PerfectKnowledgeLtsOracle
 
 def coffee_machine():
     """After a coin, the machine non-deterministically serves coffee (back to s0) or tea (to quiescent s2)."""
@@ -63,7 +63,7 @@ class LtsObservationTreeTest(unittest.TestCase):
     
     def setUp(self) -> None:
         self.model: Lts = coffee_machine()
-        self.sul = LtsAutomatonSUL(self.model)
+        self.sul = LtsSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root
@@ -396,7 +396,7 @@ class LtsObservationTreeTest(unittest.TestCase):
 class LtsObservationTreeOracleUsesTest(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
         self.model: Lts = model
-        self.sul = LtsAutomatonSUL(self.model)
+        self.sul = LtsSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root
@@ -497,7 +497,7 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
 class LtsObservationTreeBuildingRules(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
         self.model: Lts = model
-        self.sul = LtsAutomatonSUL(self.model)
+        self.sul = LtsSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root
@@ -706,7 +706,7 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
 class LtsObservationTreeHypothesisRules(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
             self.model: Lts = model
-            self.sul = LtsAutomatonSUL(self.model)
+            self.sul = LtsSUL(self.model)
             self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
             self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
             self.root = self.ob_tree.root
@@ -820,7 +820,7 @@ class LtsObservationTreeHypothesisRules(unittest.TestCase):
 class LtsObservationTreeBuildHypothesis(unittest.TestCase):
     def setUp(self) -> None:
         self.model: Lts = coffee_machine()
-        self.sul = LtsAutomatonSUL(self.model)
+        self.sul = LtsSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root

@@ -1,29 +1,16 @@
-from aalpy.automata.Lts import In, Lts, Out, Trace
-from aalpy.base.LtsOracle import LtsOracle
-from aalpy.base.LtsSUL import LtsSUL
+# Equivalence oracle that computes shortest counterexamples via suspension-trace equivalence against the true LTS.
 from collections import deque
-from random import choice
 
-class PerfectKnowledgeLtsOracle(LtsOracle):
+from aalpy.automata import Lts, In
+from aalpy.automata.Lts import Trace
+from aalpy.base import Oracle, SUL
 
-    def __init__(self, input_alphabet: list[In], sul: LtsSUL, model_under_learning: Lts) -> None:
+class PerfectKnowledgeLtsOracle(Oracle):
+
+    def __init__(self, input_alphabet: list[In], sul: SUL, model_under_learning: Lts) -> None:
         super().__init__(input_alphabet, sul)
         self.model_under_learning = model_under_learning
-
-    def output_query(self, trace: list[In | Out], outputs: set[Out]) -> Out | None:
-        model = self.model_under_learning
-        self.num_queries += 1
-        self.num_output_queries += 1
-        states = model.after(model.initial_state, trace)
-        if not states:
-            raise ValueError(f"{trace} is not a trace of the model")
-        real_output_set = model.out(states)
-        if (outputs - real_output_set):
-            raise ValueError(f"{outputs - real_output_set} is/are not members of the model after {trace}")
-        elif (real_output_set == outputs):
-            return None
-
-        return choice(list(real_output_set - outputs))
+        self.num_equiv_queries = 0
 
     def find_cex(self, hypothesis: Lts) -> Trace | None:
         """
@@ -37,8 +24,8 @@ class PerfectKnowledgeLtsOracle(LtsOracle):
         self.num_queries += 1
         self.num_equiv_queries += 1
 
-        start = (frozenset(hypothesis.after(hypothesis.initial_state, [])),
-                 frozenset(model.after(model.initial_state, [])))
+        start = (frozenset(hypothesis.state_after(hypothesis.initial_state, [])),
+                 frozenset(model.state_after(model.initial_state, [])))
         visited = {start}
         queue: deque[tuple[frozenset, frozenset, Trace]] = deque([(start[0], start[1], [])])
 
@@ -52,7 +39,7 @@ class PerfectKnowledgeLtsOracle(LtsOracle):
                 return trace + [(hyp_outputs ^ model_outputs).pop()]
 
             hyp_inputs = set(hypothesis.get_input_alphabet())
-            model_inputs = set(hypothesis.get_input_alphabet())
+            model_inputs = set(model.get_input_alphabet())
             if hyp_inputs != model_inputs:
                 return trace + [(hyp_inputs ^ model_inputs).pop()]
 

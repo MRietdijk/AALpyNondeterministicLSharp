@@ -1,6 +1,7 @@
-from aalpy.automata.Lts import In, SuspensionAutomaton, Lts
-from aalpy.oracles.PerfectKnowledgeLtsOracle import PerfectKnowledgeLtsOracle
-from aalpy.SULs.LtsAutomatonSUL import LtsAutomatonSUL
+# Non-deterministic L# active learning algorithm, learning a suspension automaton of an LTS.
+from aalpy.automata import Lts, SuspensionAutomaton, In
+from aalpy.oracles import PerfectKnowledgeLtsOracle
+from aalpy.SULs import LtsSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree
 
 class NonDeterministicLSharp():
@@ -8,12 +9,12 @@ class NonDeterministicLSharp():
     The wrapper class for non-deterministic L#
     """
 
-    def __init__(self, alphabet: set[In], sul: LtsAutomatonSUL, model_under_learning: Lts) -> None:
+    def __init__(self, alphabet: set[In], sul: LtsSUL, model_under_learning: Lts) -> None:
         """
         The constructor of the wrapper class for non-deterministic L#
 
         :param set[In] alphabet: Input alphabet.
-        :param LtsAutomatonSUL sul: System under learning.
+        :param LtsSUL sul: System under learning.
         :param Lts model_under_learning: The actual Labelled transition system model of the SUL.
         """
         self.oracle = PerfectKnowledgeLtsOracle(list(alphabet), sul , model_under_learning)

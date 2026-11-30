@@ -1,10 +1,12 @@
-from aalpy.automata.Lts import Label, Out, In, Lts, Trace, QUIESCENCE, SuspensionAutomaton, LtsState
-from random import choice
-from itertools import combinations
-from aalpy.base.LtsOracle import LtsOracle
-from aalpy.SULs.LtsAutomatonSUL import LtsAutomatonSUL
-
+# Observation tree of non-deterministic L#, learning a suspension automaton of an LTS through apartness.
 from collections import deque
+from itertools import combinations
+from random import choice
+
+from aalpy.automata import LtsState, SuspensionAutomaton, In, Out, QUIESCENCE
+from aalpy.automata.Lts import Label, Trace
+from aalpy.base import Oracle
+from aalpy.SULs import LtsSUL
 
 PROMOTION_NAME                  = "promotion"
 INPUT_EXTENSION_NAME            = "input_extension"
@@ -106,7 +108,7 @@ class LtsNode:
 
 class LtsObservationTree:
 
-    def __init__(self, input_labels: set[In], sul: LtsAutomatonSUL, oracle: LtsOracle) -> None:
+    def __init__(self, input_labels: set[In], sul: LtsSUL, oracle: Oracle) -> None:
         self.sul = sul
         self.input_labels: set[In] = input_labels
         self.oracle = oracle
@@ -134,7 +136,7 @@ class LtsObservationTree:
 
         hypothesis = self.build_hypothesis()
 
-        new_statistics['output_query_calls'] = self.oracle.num_output_queries
+        new_statistics['output_query_calls'] = self.sul.num_queries
         new_statistics['equivalence_query_calls'] = self.oracle.num_equiv_queries
         new_statistics['nr_of_tree_states'] = self.__get_nr_of_states()
         new_statistics['nr_of_hypothesis_states'] = len(hypothesis.states)
@@ -233,7 +235,7 @@ class LtsObservationTree:
         access_sequence = self.get_access_sequence(node)
         output_set = node.outputs()
 
-        query_result = self.oracle.output_query(access_sequence, output_set)
+        query_result = self.sul.query(access_sequence, output_set)
 
         if query_result == None:
             node.mark_complete()
@@ -517,7 +519,7 @@ class LtsObservationTree:
 
     def equivalence_checking_rule(self, hypothesis: SuspensionAutomaton) -> bool:
         self.statistics[EQUIVALENCE_CHECKING_NAME] += 1
-        counter_example = self.oracle.find_cex(hypothesis)
+        counter_example: Trace = self.oracle.find_cex(hypothesis)
 
         if counter_example is None:
             return True

@@ -1,10 +1,11 @@
-from aalpy.base import AutomatonState, Automaton
-from typing import Generic, TypeAlias
-from aalpy.base.Automaton import InputType, OutputType
+# Input-output labelled transition system (LTS) and suspension automaton state and automaton implementation.
 from collections.abc import Hashable
 from dataclasses import dataclass
-
 from random import choice
+from typing import Generic, TypeAlias
+
+from aalpy.base import AutomatonState, Automaton
+from aalpy.base.Automaton import InputType, OutputType
 
 
 @dataclass(frozen=True)
@@ -103,25 +104,35 @@ class Lts(Automaton[LtsState[InputType, OutputType]]):
 
     def __init__(self, initial_state: LtsState[InputType, OutputType], states: list[LtsState[InputType, OutputType]]) -> None:
         super().__init__(initial_state, states)
+        self.current_states: set[LtsState[InputType, OutputType]] = {initial_state}
+
+    def reset_to_initial(self) -> None:
+        """
+        Resets the set of current states to the initial state.
+        """
+        super().reset_to_initial()
+        self.current_states = {self.initial_state}
 
     def step(self, letter: In[InputType] | None) -> Out[OutputType] | Out[Quiescence] | None:
         """
-        If letter is an input label: take that input transition (non-deterministically) and return None.
-        If letter is None: let the system produce an output. Picks one enabled output at random,
-        moves to one of the successors of that enabled output and returns its label;
-        returns QUIESCENCE and stays in a quiescent state if no output is enabled.
+        Updates the set of current states, the states the LTS can be in after the labels executed so far.
+        If letter is an input label: take that input transition and return None.
+        If letter is None: let the system produce an output. Picks one output enabled in the current states at
+        random, moves to the states after that output and returns its label (QUIESCENCE if a current state is
+        quiescent and it is picked).
         Internal transitions are taken silently, before and after the input or output.
         """
         if letter is not None:
-            targets = list(self.after_states({self.current_state}, [letter]))
+            targets = self.after([letter])
             if not targets:
-                raise ValueError(f"input {letter} is not enabled in {self.current_state.state_id}")
-            self.current_state = choice(targets)
+                state_ids = ', '.join(str(state.state_id) for state in self.current_states)
+                raise ValueError(f"input {letter} is not enabled in {{{state_ids}}}")
+            self.current_states = targets
             return None
 
-        output = choice(list(self.out({self.current_state})))
+        output = choice(list(self.out(self.current_states)))
 
-        self.current_state = choice(list(self.after_states({self.current_state}, [output])))
+        self.current_states = self.after([output])
 
         return output
 
@@ -208,7 +219,14 @@ class Lts(Automaton[LtsState[InputType, OutputType]]):
 
         return current
 
-    def after(self, state: LtsState[InputType, OutputType], trace: Trace) -> set[LtsState[InputType, OutputType]]:
+    def after(self, trace: Trace) -> set[LtsState[InputType, OutputType]]:
+        """
+        Returns the set of states the LTS can end up in from its current states after the trace. The current states
+        are not changed.
+        """
+        return self.after_states(self.current_states, trace)
+
+    def state_after(self, state: LtsState[InputType, OutputType], trace: Trace) -> set[LtsState[InputType, OutputType]]:
         """
         Given a state in the LTS and a trace, we return the set of states were
         we can end up from the given state after sigma

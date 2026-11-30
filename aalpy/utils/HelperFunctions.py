@@ -676,7 +676,7 @@ def suspension_automaton_from_lts(lts: Any) -> Any:
 
     # Lts.out and Lts.after_states already treat QUIESCENCE as a self-loop on quiescent states, i.e. they act on Δ(s),
     # and return τ-closed sets, so inputs of the states in such a set are the weakly enabled inputs
-    start = frozenset(lts.after(lts.initial_state, []))
+    start = frozenset(lts.state_after(lts.initial_state, []))
     state_map = {start: LtsState('s0')}
     queue = deque([start])
     while queue:
