@@ -10,7 +10,6 @@ class PerfectKnowledgeLtsOracle(Oracle):
     def __init__(self, input_alphabet: list[In], sul: SUL, model_under_learning: Lts) -> None:
         super().__init__(input_alphabet, sul)
         self.model_under_learning = model_under_learning
-        self.num_equiv_queries = 0
 
     def find_cex(self, hypothesis: Lts) -> Trace | None:
         """
@@ -22,7 +21,6 @@ class PerfectKnowledgeLtsOracle(Oracle):
         """
         model = self.model_under_learning
         self.num_queries += 1
-        self.num_equiv_queries += 1
 
         start = (frozenset(hypothesis.state_after(hypothesis.initial_state, [])),
                  frozenset(model.state_after(model.initial_state, [])))

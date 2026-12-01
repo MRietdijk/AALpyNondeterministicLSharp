@@ -26,6 +26,14 @@ class LtsNode:
     _id_counter = 0
 
     def __init__(self, parent: 'LtsNode | None' = None, incomming_transition_label: Label | None = None, is_stable: bool = False, is_complete: bool = False) -> None:
+        """
+        The constructor of an LTS observation tree node.
+
+        :param 'Lts | None' parent: the predicessor node of this node. Can be None if this node is the root.
+        :param 'Label | None' incomming_transition_label: The label of the transition from the parent to this node. Can be non if the node is the root.
+        :param bool is_stable: The boolean indicating if the node is stable or not. A node is called stable, if it has a quiescence self loop.
+        :param bool is_complete: The boolean indicating if the node is complete or not. A node is complete if it enables all possible outputs in the tree.
+        """
         LtsNode._id_counter += 1
         self.id: int = LtsNode._id_counter
         self.successors: dict[Label, LtsNode] = {}
@@ -35,6 +43,13 @@ class LtsNode:
         self.is_stable = is_stable
 
     def extend_and_get(self, label: Label) -> 'LtsNode':
+        """
+        If the current label does not point to an already existing successor, the successor node is created and returned.
+        Otherwise we return the already existting node.
+
+        :param Label label: The label of the edge which points to the successor of the node.
+        :return LtsNode: The successor node after the label transition.
+        """
         if label not in self.successors:
             if label == QUIESCENCE:
                     child = LtsNode(parent=self, incomming_transition_label=label, is_stable=True, is_complete=True)
@@ -47,9 +62,19 @@ class LtsNode:
         return self.successors[label]
 
     def is_enabled(self, label : Label) -> bool:
+        """
+        Checks if a label is already defined as an edge to a successor node.
+
+        :return bool: True if an edge exists with the current label, false otherwise.
+        """
         return label in self.successors.keys()
 
     def get_nr_of_successors(self) -> int:
+        """
+        Returns the number of successors of this state.
+
+        :return int: The number of successor states.
+        """
         nr_of_successors = 1
         for successor in self.successors.values():
             if successor is self:
@@ -58,20 +83,46 @@ class LtsNode:
         return nr_of_successors
 
     def get_successor(self, label: Label) -> 'LtsNode | None':
+        """
+        Returns an successor after the label *only* if one exists, otherwise None is returned.
+
+        :param Label label: The label to check if there is already an edge defined for it. 
+        :return LtsNode | None: The resulting successor or Nothing.
+        """
         if label not in self.successors:
             return None
         return self.successors[label]
 
     def outputs(self) -> set[Out]:
+        """
+        Returns all enabled output labels for a node.
+
+        :return set[Out]: The set of resulting outputs. Can be empty.
+        """
         return {l for l in self.successors if isinstance(l, Out)}
 
     def inputs(self) -> set[In]:
+        """
+        Returns all enabled inputs for this node.
+
+        :return set[In]: The set of resulting inputs. Can be empty.
+        """
         return {l for l in self.successors if isinstance(l, In)}
 
     def mark_complete(self) -> None:
+        """
+        Marks a node as complete, which means that all possible outputs for this node has been added as an edge.
+        i.e. after the access sequence to this node in the corresponding SUL, no new outputs can be added to the tree.
+        """
         self.is_complete = True
 
     def get_witness(self, node: 'LtsNode') -> Trace | None:
+        """
+        Returns the apartness witness between 'self' and the parameter 'node'. If one exists, otherwise none is returned.
+
+        :param LtsNode node: The other node which will be checked against self for a apartness witness.
+        :return Trace | None: The apartness witness between 'self' and 'node', or None if 'self' and 'node' are not apart.
+        """
         if node.is_complete and not self.outputs() <= node.outputs():
             witnesses = self.outputs() - node.outputs()
             return [choice(list(witnesses))]
@@ -99,9 +150,20 @@ class LtsNode:
 
 
     def is_apart_from(self, node: 'LtsNode') -> bool:
+        """
+        Returns a boolean if a 'node' in the tree is apart from 'self'.
+
+        :param LtsNode node: The node which is checked against 'self' if it is apart from it.
+        :return bool: A boolean indicatiing if the parameter node is apart from self.
+        """
         return self.get_witness(node) != None
 
     def __repr__(self):
+        """
+        The representation string for a node.
+
+        :return str: The representation.
+        """
         return f"LtsNode({self.id}, {list(self.successors)})"
 
 
@@ -109,6 +171,13 @@ class LtsNode:
 class LtsObservationTree:
 
     def __init__(self, input_labels: set[In], sul: LtsSUL, oracle: Oracle) -> None:
+        """
+        The constructor of the LTS observation tree.
+
+        :param set[In] input_labels: The set of available input labels to query the SUL with.
+        :param LtsSUL sul: The System Under Learning object to query the LTS with output queries.
+        :param Oracle oracle: The oracle object to make equivalence queries with. 
+        """
         self.sul = sul
         self.input_labels: set[In] = input_labels
         self.oracle = oracle
@@ -129,15 +198,25 @@ class LtsObservationTree:
         self.state_to_tree_node: dict[LtsState, LtsNode] = dict()
 
     def __get_nr_of_states(self) -> int:
+        """
+        Returns the number of states in the tree.
+
+        :return int: The number of states in the tree.
+        """
         return self.root.get_nr_of_successors()
 
     def get_current_stats(self) -> dict[str, int|float]:
+        """
+        Returns the current statistics of the tree, sul and oracle.
+
+        :return dict[str, int|float]: The dictionary with keys as the names of the metrics, and values as the measurements.
+        """
         new_statistics = self.statistics.copy()
 
         hypothesis = self.build_hypothesis()
 
         new_statistics['output_query_calls'] = self.sul.num_queries
-        new_statistics['equivalence_query_calls'] = self.oracle.num_equiv_queries
+        new_statistics['equivalence_query_calls'] = self.oracle.num_queries
         new_statistics['nr_of_tree_states'] = self.__get_nr_of_states()
         new_statistics['nr_of_hypothesis_states'] = len(hypothesis.states)
 
@@ -145,11 +224,22 @@ class LtsObservationTree:
 
 
     def insert_observation(self, trace: Trace) -> None:
+        """
+        Enables the observed trace in the tree.
+
+        :param Trace trace: The observation as a trace from the SUL.
+        """
         current_node = self.root
         for label in trace:
             current_node = current_node.extend_and_get(label)
 
     def tree_after(self, trace: Trace) -> LtsNode | None:
+        """
+        The function to access a node after the given trace.
+
+        :param Trace trace: The access sequence of a particular node to get.
+        :return LtsNode | None: The resulting node after 'trace', or None if the trace is not defined in the tree.
+        """
         current_node = self.root
         for label in trace:
             successor_node = current_node.get_successor(label)
@@ -160,6 +250,12 @@ class LtsObservationTree:
         return current_node
 
     def get_access_sequence(self, to_node: LtsNode) -> list[Label]:
+        """
+        Returns the trace which points to the given node.
+
+        :param LtsNode to_node: The node to get the access sequence from.
+        :return list[label]: The trace in the tree to the node.
+        """
         access_sequence = []
         current_node = to_node
 
@@ -173,6 +269,11 @@ class LtsObservationTree:
         return access_sequence
 
     def get_frontier(self) -> set[LtsNode]:
+        """
+        Calculates which states are currently the frontier from the basis, and returns the set of resulting frontier states.
+
+        :return set[LtsNode]: The set of frontier states in the tree.
+        """
         frontier_nodes = set()
         for basis_node in self.basis:
             frontier_nodes = frontier_nodes | set(basis_node.successors.values())
@@ -183,6 +284,9 @@ class LtsObservationTree:
         """
         Returns the observation tree as a Graphviz dot string. Nodes are named t_<id> after their node id,
         complete nodes are marked with ✓, basis nodes are bold, frontier nodes dashed and highlighted nodes filled.
+
+        :param set[LtsNode] highlight: The set of states to highlight as filled in the dot visualization.
+        :return str: The dot script as a string.
         """
         highlight = highlight or set()
         frontier = self.get_frontier()
@@ -227,11 +331,22 @@ class LtsObservationTree:
         return "\n".join(lines) + "\n"
 
     def save_dot(self, path: str, highlight: set[LtsNode] | None = None) -> None:
-        """Writes the dot representation of the observation tree to path."""
+        """
+        Writes the dot representation of the observation tree to path.
+
+        :param str path: The absolute path where the dot-fule needs to be saved.
+        """
         with open(path, "w", encoding="utf-8") as file:
             file.write(self.to_dot(highlight))
 
     def output_extension(self, node: LtsNode) -> bool:
+        """
+        Does one output query with the sul and appends the result to the tree. If no output has been returned from the output query,
+        the node is marked complete.
+
+        :param LtsNode node: The node to perform the output query on.
+        :returns bool: A boolean indicating if the node is now complete or not.
+        """
         access_sequence = self.get_access_sequence(node)
         output_set = node.outputs()
 
@@ -245,6 +360,14 @@ class LtsObservationTree:
         return query_result == None
 
     def do(self, node: LtsNode, witness: Trace) -> bool:
+        """
+        Gets a trace and a node. The function tries to enable the full trace from the given node. It can fail, which results in a complete node
+        somewhere in the trace, or it can succeed which means he full trace has been enabled for the given node.
+
+        :param LtsNode node: The beginning point in the tree from where the witness will be performed.
+        :param Trace witness: The trace which needs to be checked if it can be added to the tree or not from 'node'.
+        :returns bool: Indicatiing if the witness could be enabled from the node or not.
+        """
         if (len(witness) == 0):
             return True
         else:
@@ -275,6 +398,12 @@ class LtsObservationTree:
                 return self.do(new_node, rest)
 
     def promotion_rule(self) -> bool:
+        """
+        Checks if there exists a node in the frontier which is pairwise apart from all basis nodes.
+        If this is the case, the node gets added to the basis.
+
+        :return bool: Indicates if a node has been added to the basis or not.
+        """
         frontier_nodes = self.get_frontier()
         fired = False
 
@@ -294,6 +423,12 @@ class LtsObservationTree:
 
 
     def input_extension_rule(self) -> bool: 
+        """
+        Adds an input transition to a basis node if it was not enabled for that basis node. After adding the input
+        transition, an output query gets called for the successor node of that input.
+
+        :return bool: Indicates if a there was a basis node which had a disabled input. 
+        """
         fired = False
         for basis_node in self.basis:
             inputs = basis_node.inputs()
@@ -307,6 +442,11 @@ class LtsObservationTree:
                 
 
     def output_extension_rule(self) -> bool:
+        """
+        Queries all outputs for a basis node, if a basis node is not complete yet.
+
+        :returns bool: Indicates if there was a basis node which was not complete.
+        """
         fired = False
         for basis_node in self.basis:
             if not basis_node.is_complete:
@@ -320,6 +460,13 @@ class LtsObservationTree:
         return fired
                 
     def find_candidates(self, node: LtsNode) -> set[LtsNode]:
+        """
+        Calculates the candidate set for a particular node. i.e. finds all basis nodes which are not apart
+        from a particular node.
+
+        :param LtsNode node: The node to find the candidates for.
+        :returns set[LtsNode]: The set of basis nodes which represents the candidates for 'node'.
+        """
         candidates = set()
         for basis_node in self.basis:
             if not node.is_apart_from(basis_node):
@@ -328,6 +475,13 @@ class LtsObservationTree:
         return candidates
 
     def identification_rule(self) -> bool:
+        """
+        Finds all frontier nodes which are not identified (i.e. which have more then 1 basis node which they are not apart from). And
+        performs the witness of the apartness relation between 2 basis nodes which the frontier node is not apart from. This results in the
+        frontier state being apart from either one node or the other.
+
+        :returns bool: Indicates if there was an un-identified node in the frontier.
+        """
         fired = False
         for frontier_node in self.get_frontier():
             candidates = self.find_candidates(frontier_node)
@@ -347,6 +501,13 @@ class LtsObservationTree:
         return fired
 
     def find_identifier(self, node: LtsNode) -> LtsNode | None:
+        """
+        Checks if a node is identified (i.e. there exists exaclty one node in the basis which is not apart from the parameter node.)
+        If it is, it returns the identifying basis node, otherwise None.
+
+        :param LtsNode node: The node to find the identifying basis node for.
+        :return LtsNode | None: The identifying basis node, if the parameter node is identified. Otherwise None.
+        """
         candidates = self.find_candidates(node)
         if len(candidates) == 1:
             return candidates.pop()
@@ -354,6 +515,22 @@ class LtsObservationTree:
             return None
 
     def stablility_rule(self) -> bool:
+        """
+        Checks if the current tree will return a stable hypothesis or not. If not it will try an experiment
+        on the tree which will make the hypothesis more stable.
+
+        In other words. The hypothesis is an suspension automaton. A valid suspension automaton requires the automaton
+        to be stable. This means that the state after a quiescence transition, needs the quiescent transition to be in the 
+        form of a self loop.
+
+        The only way for the hypothesis to result in a non-stable suspension automaton, is a wrong merge of a frontier node
+        , which is a target of a quiescence transition, and a basis node which enables a quiescent transition to another basis node.
+
+        This can be prevented by retrieving the witness of the merge target basis node and the quiescent successor node of that basis node,
+        and trying that witness from the frontier node, which results in apartness from the basis node by weak co-transitivity.
+
+        :returns bool: Indicates if the resulting hypothesis of the tree was unstable.
+        """
         fired = False
         for q in self.basis:
             r = q.get_successor(QUIESCENCE)
@@ -382,6 +559,12 @@ class LtsObservationTree:
         return fired
 
     def build_hypothesis(self) -> SuspensionAutomaton:
+        """
+        Builds the hypothesis from the structure of the tree. Can only be done if all basis nodes are input enabled and
+        all frontier nodes are identified.
+
+        :return SuspensionAutomaton: The hypothesis resulting from the tree as an suspension automaton.
+        """
         tree_node_to_state: dict[LtsNode, LtsState] = dict()
 
         for node in self.basis:
@@ -407,7 +590,14 @@ class LtsObservationTree:
 
         return SuspensionAutomaton(tree_node_to_state[self.root], list(tree_node_to_state.values()))
 
-    def __prefix_to_frontier(self, trace: Trace):
+    def __prefix_to_frontier(self, trace: Trace) -> Trace:
+        """
+        Calculates the prefix of a trace until it has reached a frontier node.
+        Returns the full trace if the trace does not reach the frontier.
+
+        :param Trace trace: The trace to cut off until the frontier.
+        :return Trace: The prefix until the frontier.
+        """
         prefix = []
         current_node = self.root
         for label in trace:
@@ -420,6 +610,13 @@ class LtsObservationTree:
         return prefix
 
     def conflict_processing_rule(self, hypothesis: SuspensionAutomaton) -> bool:
+        """
+        Resolves a conflict between the hypothesis and the tree by bringing the conflict closer to the frontier,
+        such that the tree will never produce this hypothesis again.
+
+        :param SuspensionAutomaton hypothesis: The produced hypothesis of the tree.
+        :return bool: Indicates if a conflict has been resolved.
+        """
         frontier = self.get_frontier()
         queue = deque(frontier)
         seen = set(frontier)
@@ -468,6 +665,14 @@ class LtsObservationTree:
 
 
     def __shortest_trace_difference(self, q_prime: LtsState, q: LtsState) -> Trace | None:
+        """
+        Checks if there exists a trace in the set (traces(q') - traces(q))
+
+        :param LtsState q_prime: The state of which traces may include some traces which are not included in the traces of q.
+        :param LtsState q: The state whose traces should include all traces of q'.
+        :return Trace | None:   Either returns a trace in the symmetrical difference between traces(q) and traces(q'),
+                                or no trace if there is no difference.
+        """
         queue = deque([(q_prime, q, [])])
         visited = {(q_prime, q)}
 
@@ -483,12 +688,25 @@ class LtsObservationTree:
 
         return None
 
-    def add_trace(self, state: LtsNode, trace: Trace):
-        current_state = state
+    def add_trace(self, node: LtsNode, trace: Trace):
+        """
+        Adds a new trace to the traces of 'node' in the tree without checking if the SUL supports it.
+
+        :param LtsNode node: The node to add 'trace' to.
+        """
+        current_state = node
         for symbol in trace:
             current_state = current_state.extend_and_get(symbol)
 
     def quiescence_reducibility_rule(self, hypothesis: SuspensionAutomaton) -> bool:
+        """
+        Checks if the hypothesis satisfies the quiescence reducibility condition of a suspension automaton.
+        I.e. checks if there are traces after a quiescence transition which are not in the traces of the state
+        before the quiescence transition.
+
+        :param SuspensionAutomaton hypothesis: The hypothesis that is checked if it satisfies the quiescence reducibility condition.
+        :return bool: Indicates if the hypothesis violates the quiescence reducibility condition.
+        """
         for q in hypothesis.states:
             if QUIESCENCE not in q.outputs():
                 continue
@@ -518,6 +736,12 @@ class LtsObservationTree:
         return False
 
     def equivalence_checking_rule(self, hypothesis: SuspensionAutomaton) -> bool:
+        """
+        Queries the oracle for a counter example on the current hypothesis.
+
+        :param SuspensionAutomaton hypothesis: The current best guess of the trace equivalent suspension automaton of the sul.
+        :return bool: Indicates if the oracle could find a counter example or not.
+        """
         self.statistics[EQUIVALENCE_CHECKING_NAME] += 1
         counter_example: Trace = self.oracle.find_cex(hypothesis)
 
