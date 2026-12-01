@@ -106,6 +106,8 @@ class RandomLtsDiscovery():
                 self.statistics[DECISION_OUTPUT_NAME] += 1
                 output = self.sul.query()
 
+                # Checks if the current node is already complete, while another output is found.
+                # If this is the case, the basis is not valid anymore, and we do a reset of the basis.
                 if current_node.is_complete and (output not in current_node.outputs()):
                     print("FUNDAMENTAL RESET")
                     self.statistics[BASIS_RESET_NAME] += 1
@@ -122,13 +124,10 @@ class RandomLtsDiscovery():
 
     def _current_hypothesis(self) -> SuspensionAutomaton:
         """
-        Promotes frontier nodes until no more nodes can be promoted, and builds the (possibly partial) hypothesis of the
-        current tree. Promoting until nothing changes guarantees every frontier node has at least one candidate.
+        Builds the (possibly partial) hypothesis of the current tree. 
 
         :return SuspensionAutomaton: The hypothesis, without the input transitions that are not yet enabled in the basis.
         """
-        while self.observation_tree.promotion_rule():
-            pass
         return self.observation_tree.build_hypothesis(random_frontier_merges=True, allow_partial=True)
 
     def _draw(self, view, step: int, action: str, current_node: LtsNode, depth_below_frontier: int) -> SuspensionAutomaton:
@@ -205,6 +204,7 @@ class RandomLtsDiscovery():
 
         # The actual overall loop of the algorithm
         while not stop_requested() and (max_steps is None or step < max_steps):
+            self.observation_tree.promotion_rule()
             current_node, action = self.do_random_action(current_node, decisions)
             current_node.add_state_visit()
 
@@ -243,7 +243,7 @@ class RandomLtsDiscovery():
 if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
-    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
     sul = LtsRandomSUL(lts)
 
     learning_alg = RandomLtsDiscovery(lts.get_input_alphabet(), sul, lts)
