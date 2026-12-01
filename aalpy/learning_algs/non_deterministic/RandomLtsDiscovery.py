@@ -1,0 +1,251 @@
+# A learning algorithm which discovers an LTS by randomly choosing between the actions 'try output', 'try input' and 'stop discovering'.
+from enum import Enum
+from random import choice
+from time import perf_counter
+from pathlib import Path
+
+
+from aalpy.utils import load_automaton_from_file
+from aalpy.automata import Lts, SuspensionAutomaton, In
+from aalpy.oracles import PerfectKnowledgeLtsOracle
+from aalpy.SULs import LtsRandomSUL
+from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
+from aalpy.utils import save_automaton_to_file
+
+OUTPUT_QUERIES_NAME             = "output_queries"
+DECISION_INPUT_NAME             = "input_decisions"
+DECISION_OUTPUT_NAME            = "output_decisions"
+DECISION_RESET_NAME             = "reset_decisions"
+NR_OF_TREE_STATES_NAME          = "nr_of_tree_states"
+NR_OF_HYPOTHESIS_STATES_NAME    = "nr_of_hypothesis_states"
+RUN_TIME_NAME                   = "runtime_(s)"
+BASIS_RESET_NAME                = "basis_reset"
+
+
+
+class Decision(Enum):
+    DO_OUTPUT = 1
+    DO_INPUT = 2
+    RESET = 3
+
+class RandomLtsDiscovery():
+    """
+    The wrapper class for the Random LTS Discovery algorithm
+    """
+
+    def __init__(self, alphabet: list[In], sul: LtsRandomSUL, model_under_learning: Lts) -> None:
+        """
+        The constructor of RandomLtsDiscovery
+
+        :param set[In] alphabet: The input alphabet.
+        :param LtsCompleteSUL sul: System under learning.
+        :param Lts model_under_learning: The actual labelled transition system.
+        """
+        self.sul: LtsRandomSUL = sul
+        oracle = PerfectKnowledgeLtsOracle(alphabet, sul, model_under_learning)
+        self.observation_tree = LtsObservationTree(set(alphabet), sul, oracle)
+        self.alphabet = alphabet
+
+        self.statistics = {
+            OUTPUT_QUERIES_NAME: .0,
+            DECISION_INPUT_NAME: .0,
+            DECISION_OUTPUT_NAME: .0,
+            DECISION_RESET_NAME: .0,
+            NR_OF_TREE_STATES_NAME: .0,
+            NR_OF_HYPOTHESIS_STATES_NAME: .0,
+            RUN_TIME_NAME: .0,
+            BASIS_RESET_NAME: .0,
+        }
+
+    def print_statistics(self) -> None:
+        """Pretty-print the statistics dict as an aligned table."""
+
+        def fmt(name, value):
+            if name == RUN_TIME_NAME:
+                return f"{value:,.3f} s"
+            # Counts are stored as floats; show them as ints when they're whole numbers
+            if float(value).is_integer():
+                return f"{int(value):,}"
+            return f"{value:,.2f}"
+
+        rows = [(str(k), fmt(k, v)) for k, v in self.statistics.items()]
+        key_w = max(len(k) for k, _ in rows)
+        val_w = max(len(v) for _, v in rows)
+        width = key_w + val_w + 3
+
+        print(f"┌{'─' * (width + 2)}┐")
+        print(f"│ {"Random Lts Discovery".center(width)} │")
+        print(f"├{'─' * (width + 2)}┤")
+        for k, v in rows:
+            print(f"│ {k.ljust(key_w)} : {v.rjust(val_w)} │")
+        print(f"└{'─' * (width + 2)}┘")
+
+
+    def do_random_action(self, current_node: LtsNode, decisions: list[Decision]) -> tuple[LtsNode, str]:
+        """
+        Chooses an action:
+        - DO_INPUT: Does one input from the current state
+        - DO_OUTPUT: Requests one output from the current state
+        - RESET: Resets the sul to the initial state.
+
+        Adds the result to the tree, and returns the next node.
+
+        :param LtsNode current_node: The current to do the action from.
+        :param list[Decision] decisions: The list of decisions that may be chosen to do.
+        :return tuple[LtsNode, str]: The next node for the next decision, and a short description of the action taken.
+        """
+        current_decision = choice(decisions)
+        
+        match current_decision:
+            case Decision.DO_INPUT:
+                self.statistics[DECISION_INPUT_NAME] += 1
+                chosen_input = choice(self.alphabet)
+                self.sul.step(chosen_input)
+                return current_node.extend_and_get(chosen_input), f"INPUT {chosen_input}"
+            case Decision.DO_OUTPUT:
+                self.statistics[DECISION_OUTPUT_NAME] += 1
+                output = self.sul.query()
+
+                if current_node.is_complete and (output not in current_node.outputs()):
+                    print("FUNDAMENTAL RESET")
+                    self.statistics[BASIS_RESET_NAME] += 1
+                    self.observation_tree.reset_basis()
+
+
+                return current_node.extend_and_get(output), f"OUTPUT {output}"
+            case Decision.RESET:
+                self.statistics[DECISION_RESET_NAME] += 1
+                self.sul.pre()
+                return self.observation_tree.root, "RESET"
+            case _:
+                raise ValueError("Decision not implemented.")      
+
+    def _current_hypothesis(self) -> SuspensionAutomaton:
+        """
+        Promotes frontier nodes until no more nodes can be promoted, and builds the (possibly partial) hypothesis of the
+        current tree. Promoting until nothing changes guarantees every frontier node has at least one candidate.
+
+        :return SuspensionAutomaton: The hypothesis, without the input transitions that are not yet enabled in the basis.
+        """
+        while self.observation_tree.promotion_rule():
+            pass
+        return self.observation_tree.build_hypothesis(random_frontier_merges=True, allow_partial=True)
+
+    def _draw(self, view, step: int, action: str, current_node: LtsNode, depth_below_frontier: int) -> SuspensionAutomaton:
+        """
+        Draws the current tree and hypothesis in the live view.
+
+        :param LiveDiscoveryView view: The view to draw in.
+        :param int step: The number of actions done so far.
+        :param str action: The description of the last action.
+        :param LtsNode current_node: The node the algorithm is currently at, which gets highlighted.
+        :param int depth_below_frontier: The number of tree levels drawn below the deepest frontier node.
+        :return SuspensionAutomaton: The hypothesis that was drawn.
+        """
+        hypothesis = self._current_hypothesis()
+        tree = self.observation_tree
+
+        max_depth = tree.get_frontier_depth() + depth_below_frontier
+        while max_depth > 0 and tree.get_nr_of_states(max_depth) > view.max_tree_nodes:
+            max_depth -= 1
+
+        status = (f"step {step}  |  last action: {action}  |  tree: {tree.get_nr_of_states()} nodes "
+                  f"(drawn to depth {max_depth})  |  basis: {len(tree.basis)}  |  hypothesis: {len(hypothesis.states)} states")
+        view.draw(tree.to_dot(highlight={current_node}, max_depth=max_depth),
+                  save_automaton_to_file(hypothesis, file_type='string'),
+                  status)
+        return hypothesis
+
+    def run(self, state_visits_before_completion: int, print_statistics: bool = True, visualize: bool = False, redraw_interval: float = 0.5,
+            max_steps: int | None = None, depth_below_frontier: int = 2, max_tree_nodes: int = 40) -> SuspensionAutomaton:
+        """
+        The overall loop of the random lts discovery algorithm. The loop runs until 'q' is pressed or max_steps actions
+        have been done.
+
+        Without visualization, 'q' is read with the keyboard library (needs root on Linux). With visualization, a window
+        shows the tree and the hypothesis side by side; press 'q' in the window (or close it) to stop and 'p' to pause.
+        In that mode the basis is promoted before each redraw, so the basis grows during the run.
+
+        :param int state_visits_before_completion: The number of visits a state needs to have before it is called complete.
+        :param bool print_statistics: Whether to print the statistics at the end.
+        :param bool visualize: Whether to show the live view of the tree and the hypothesis.
+        :param float redraw_interval: The minimal number of seconds between two redraws.
+        :param int | None max_steps: The maximal number of actions, or None to run until stopped.
+        :param int depth_below_frontier: The number of tree levels drawn below the deepest frontier node.
+        :param int max_tree_nodes: The maximal number of tree nodes drawn; the drawn depth is lowered until it fits.
+        :return SuspensionAutomaton: The hypothesis at the end of the run.
+        """
+        start = perf_counter()
+        paused_time = 0.0
+        decisions = list(Decision)
+        current_node = self.observation_tree.root
+        step = 0
+        action = "-"
+
+        view = None
+        if visualize:
+            from aalpy.learning_algs.non_deterministic.DiscoveryVisualizer import LiveDiscoveryView
+            view = LiveDiscoveryView(redraw_interval, max_tree_nodes)
+
+            def stop_requested() -> bool:
+                return view.stop_requested
+        else:
+            try:
+                import keyboard
+
+                def stop_requested() -> bool:
+                    return keyboard.is_pressed('q')
+            except ImportError:
+                # Without the keyboard library the run can only end through max_steps.
+                if max_steps is None:
+                    raise
+
+                def stop_requested() -> bool:
+                    return False
+
+        # The actual overall loop of the algorithm
+        while not stop_requested() and (max_steps is None or step < max_steps):
+            current_node, action = self.do_random_action(current_node, decisions)
+            current_node.add_state_visit()
+
+            if current_node.nr_of_state_visits() == state_visits_before_completion:
+                current_node.mark_complete()
+
+            step += 1
+
+            if view is not None and (view.should_redraw() or view.paused):
+                self._draw(view, step, action, current_node, depth_below_frontier)
+                paused_time += view.wait_while_paused()
+
+        # Creating the hypothesis
+        if view is not None:
+            hypothesis = self._draw(view, step, action, current_node, depth_below_frontier)
+        else:
+            hypothesis = self.observation_tree.build_hypothesis(random_frontier_merges=True)
+        end = perf_counter()
+
+        # Gathering statistics
+        self.statistics[NR_OF_HYPOTHESIS_STATES_NAME] = len(hypothesis.states)
+        self.statistics[RUN_TIME_NAME] = round(end - start - paused_time, 2)
+        self.statistics[OUTPUT_QUERIES_NAME] = self.sul.num_queries
+        self.statistics[NR_OF_TREE_STATES_NAME] = self.observation_tree.get_nr_of_states()
+
+        # Printing statistics, if requested
+        if print_statistics:
+            self.print_statistics()
+
+        if view is not None:
+            view.close()
+
+        return hypothesis
+
+
+if __name__ == "__main__":
+    DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
+
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    sul = LtsRandomSUL(lts)
+
+    learning_alg = RandomLtsDiscovery(lts.get_input_alphabet(), sul, lts)
+
+    learning_alg.run(3000, visualize=True)

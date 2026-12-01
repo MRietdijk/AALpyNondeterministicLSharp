@@ -3,4 +3,4 @@ from .MonitoringSUL import MonitoringSUL
 from .PyMethodSUL import FunctionDecorator, PyClassSUL
 from .RegexSUL import RegexSUL
 from .TomitaSUL import TomitaSUL
-from .LtsSUL import LtsSUL
+from .LtsSUL import LtsCompleteSUL, LtsRandomSUL

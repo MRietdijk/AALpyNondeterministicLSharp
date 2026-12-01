@@ -2,7 +2,7 @@ import unittest
 from itertools import combinations
 
 from aalpy.automata.Lts import Lts, In, Out, QUIESCENCE, Trace
-from aalpy.SULs import LtsSUL
+from aalpy.SULs import LtsCompleteSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.oracles import PerfectKnowledgeLtsOracle
 
@@ -63,7 +63,7 @@ class LtsObservationTreeTest(unittest.TestCase):
     
     def setUp(self) -> None:
         self.model: Lts = coffee_machine()
-        self.sul = LtsSUL(self.model)
+        self.sul = LtsCompleteSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root
@@ -387,6 +387,50 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertIn(f'{quiescent} [label="{quiescent} ✓"];', dot)
         self.assertIn(f'{quiescent} -> {quiescent} [label="!δ"];', dot)
 
+    def test_to_dot_max_depth_replaces_hidden_subtrees_by_placeholders(self):
+        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
+        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
+        coin_node = self.ob_tree.tree_after([In('coin')])
+        tea_node = self.ob_tree.tree_after([In('coin'), Out('tea')])
+        coffee_node = self.ob_tree.tree_after([In('coin'), Out('coffee')])
+        quiescent_node = self.ob_tree.tree_after([In('coin'), Out('tea'), QUIESCENCE])
+        assert coin_node is not None and tea_node is not None and coffee_node is not None and quiescent_node is not None
+
+        dot = self.ob_tree.to_dot(highlight={quiescent_node}, max_depth=1)
+
+        coin = f"t_{coin_node.id}"
+        self.assertIn(f'{coin} [label="{coin}", style="dashed"];', dot)
+        self.assertNotIn(f't_{tea_node.id} [', dot)
+        self.assertNotIn(f't_{quiescent_node.id}', dot)
+        # The tea subtree hides the tea node and its quiescent successor, and contains the highlighted node.
+        self.assertIn(f'p_{tea_node.id} [label="… (2)", shape=box, color=grey, fontcolor=grey, style="dashed,filled", fillcolor="lightblue"];', dot)
+        self.assertIn(f'p_{coffee_node.id} [label="… (1)", shape=box, color=grey, fontcolor=grey, style=dashed];', dot)
+        self.assertIn(f'{coin} -> p_{tea_node.id} [label="!tea"];', dot)
+        self.assertIn(f'{coin} -> p_{coffee_node.id} [label="!coffee"];', dot)
+
+    def test_to_dot_without_max_depth_has_no_placeholders(self):
+        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
+        self.assertNotIn('p_', self.ob_tree.to_dot())
+
+    def test_nr_of_states_up_to_depth(self):
+        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
+        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
+
+        self.assertEqual(self.ob_tree.get_nr_of_states(), 5)
+        self.assertEqual(self.ob_tree.get_nr_of_states(0), 1)
+        self.assertEqual(self.ob_tree.get_nr_of_states(1), 2)
+        self.assertEqual(self.ob_tree.get_nr_of_states(2), 4)
+        self.assertEqual(self.ob_tree.get_nr_of_states(10), 5)
+
+    def test_frontier_depth(self):
+        self.assertEqual(self.ob_tree.get_frontier_depth(), 0)
+        self.ob_tree.insert_observation([In('coin'), Out('tea')])
+        self.assertEqual(self.ob_tree.get_frontier_depth(), 1)
+        coin_node = self.ob_tree.tree_after([In('coin')])
+        assert coin_node is not None
+        self.ob_tree.basis.add(coin_node)
+        self.assertEqual(self.ob_tree.get_frontier_depth(), 2)
+
     def test_extension_enabled_and_not_enabled(self):
         self.ob_tree.insert_observation([QUIESCENCE])
 
@@ -396,7 +440,7 @@ class LtsObservationTreeTest(unittest.TestCase):
 class LtsObservationTreeOracleUsesTest(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
         self.model: Lts = model
-        self.sul = LtsSUL(self.model)
+        self.sul = LtsCompleteSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root
@@ -497,7 +541,7 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
 class LtsObservationTreeBuildingRules(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
         self.model: Lts = model
-        self.sul = LtsSUL(self.model)
+        self.sul = LtsCompleteSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root
@@ -706,7 +750,7 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
 class LtsObservationTreeHypothesisRules(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
             self.model: Lts = model
-            self.sul = LtsSUL(self.model)
+            self.sul = LtsCompleteSUL(self.model)
             self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
             self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
             self.root = self.ob_tree.root
@@ -820,13 +864,24 @@ class LtsObservationTreeHypothesisRules(unittest.TestCase):
 class LtsObservationTreeBuildHypothesis(unittest.TestCase):
     def setUp(self) -> None:
         self.model: Lts = coffee_machine()
-        self.sul = LtsSUL(self.model)
+        self.sul = LtsCompleteSUL(self.model)
         self.oracle = PerfectKnowledgeLtsOracle(self.model.get_input_alphabet(), self.sul, self.model)
         self.ob_tree = LtsObservationTree(set(self.model.get_input_alphabet()), self.sul, self.oracle)
         self.root = self.ob_tree.root
 
     def test_assumption_all_states_are_input_enabled(self):
         self.assertRaisesRegex(AssertionError, r"Not all basis states are input-enabled: .+ is not enabled in .+", self.ob_tree.build_hypothesis)
+
+    def test_partial_hypothesis_leaves_out_missing_inputs(self):
+        self.ob_tree.insert_observation([QUIESCENCE])
+        self.root.mark_complete()
+
+        self.assertRaises(AssertionError, self.ob_tree.build_hypothesis)
+
+        hypothesis = self.ob_tree.build_hypothesis(allow_partial=True)
+        self.assertEqual(len(hypothesis.states), 1)
+        self.assertIn(QUIESCENCE, hypothesis.initial_state.transitions)
+        self.assertNotIn(In('coin'), hypothesis.initial_state.transitions)
 
     def test_assumption_all_frontier_states_are_identifier(self):
         self.ob_tree.insert_observation([In('coin'), Out('coffee')])

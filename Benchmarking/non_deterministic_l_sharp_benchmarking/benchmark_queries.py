@@ -3,7 +3,7 @@ from time import perf_counter
 
 from aalpy.automata.Lts import Lts, SuspensionAutomaton
 from aalpy.learning_algs.non_deterministic.NonDeterministicLSharp import NonDeterministicLSharp
-from aalpy.SULs import LtsSUL
+from aalpy.SULs import LtsCompleteSUL
 from aalpy.utils import load_automaton_from_file
 from aalpy.utils.BenchmarkLtsModels import *
 
@@ -23,7 +23,7 @@ def print_statistics(statistics: dict[str, int | float]):
 
 def run_benchmark(iots: Lts, show_learned_model: bool = False, show_original_model: bool = False,
                   show_tree: bool = False, show_stats: bool = True) -> SuspensionAutomaton:
-    sul = LtsSUL(iots)
+    sul = LtsCompleteSUL(iots)
 
     if show_original_model:
         iots.visualize("original_model")

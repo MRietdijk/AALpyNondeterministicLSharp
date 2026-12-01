@@ -1,0 +1,12 @@
+digraph G {
+    __start0 [label="", shape=none];
+    __start0 -> s0  [label=""];
+
+    s0 [label="s0"]
+    s1 [label="s1"]
+
+    s0->s1[label="?coin"]
+    s1->s1[label="?coin"]
+    s1->s0[label="!tea"]
+    s1->s0[label="!coffee"]
+}

@@ -12,7 +12,7 @@ from aalpy.learning_algs.non_deterministic.LtsObservationTree import (
 )
 from aalpy.automata.Lts import Lts, SuspensionAutomaton, Trace
 from aalpy.learning_algs.non_deterministic.NonDeterministicLSharp import NonDeterministicLSharp
-from aalpy.SULs import LtsSUL
+from aalpy.SULs import LtsCompleteSUL
 from aalpy.oracles import PerfectKnowledgeLtsOracle
 from aalpy.utils.BenchmarkLtsModels import (
     coffee_machine,
@@ -24,7 +24,7 @@ from aalpy.utils.BenchmarkLtsModels import (
 
 class TestRunNonDeterministicLSharp(unittest.TestCase):
     def learn_sul(self, iots : Lts, show_learned_model: bool = False, show_original_model: bool = False) -> SuspensionAutomaton:
-        sul = LtsSUL(iots)
+        sul = LtsCompleteSUL(iots)
 
         if show_original_model:
             iots.visualize()
@@ -39,7 +39,7 @@ class TestRunNonDeterministicLSharp(unittest.TestCase):
         return hypothesis
 
     def check_counter_example(self, iots: Lts, hypothesis: SuspensionAutomaton) -> (Trace | None):
-        sul = LtsSUL(iots)
+        sul = LtsCompleteSUL(iots)
         eq_oracle = PerfectKnowledgeLtsOracle(iots.get_input_alphabet(), sul, iots)
         return eq_oracle.find_cex(hypothesis)
 
@@ -53,7 +53,7 @@ class TestRunNonDeterministicLSharp(unittest.TestCase):
 
     def test_statistics(self):
         coffee_machine_lts = coffee_machine()
-        sul = LtsSUL(coffee_machine_lts)
+        sul = LtsCompleteSUL(coffee_machine_lts)
 
         learn_algorithm = NonDeterministicLSharp(set(coffee_machine_lts.get_input_alphabet()), sul, coffee_machine_lts)
 
