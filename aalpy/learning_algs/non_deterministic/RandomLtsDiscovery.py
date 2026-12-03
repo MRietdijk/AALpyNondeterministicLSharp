@@ -226,7 +226,7 @@ class RandomLtsDiscovery():
         if view is not None:
             hypothesis = self._draw(view, step, action, current_node, depth_below_frontier)
         else:
-            hypothesis = self.observation_tree.build_hypothesis(random_frontier_merges=True)
+            hypothesis = self.observation_tree.build_hypothesis(random_frontier_merges=True, allow_partial=True)
         end = perf_counter()
 
         # Gathering statistics
