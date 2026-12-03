@@ -41,12 +41,14 @@ def print_statistics(title: str, statistics: dict[str, list[float]]) -> None:
     val_w = max(len(v) for _, v in rows)
     width = key_w + val_w + 3
 
-    print(f"┌{'─' * (width + 2)}┐")
-    print(f"│ {title.center(width)} │")
-    print(f"├{'─' * (width + 2)}┤")
-    for k, v in rows:
-        print(f"│ {k.ljust(key_w)} : {v.rjust(val_w)} │")
-    print(f"└{'─' * (width + 2)}┘")
+    with open('results.txt', 'a', encoding='utf-8') as f:    
+        print(f"┌{'─' * (width + 2)}┐", file=f)
+        print(f"│ {title.center(width)} │", file=f)
+        print(f"├{'─' * (width + 2)}┤", file=f)
+        for k, v in rows:
+            print(f"│ {k.ljust(key_w)} : {v.rjust(val_w)} │", file=f)
+        print(f"└{'─' * (width + 2)}┘", file=f)
+        print("\n\n\n", file=f)
 
 def run_benchmark(iots: Lts, runtime_s: int, visualize_process: bool = False, nr_of_experiments: int = 10) -> dict[str, list[float]]:
     overall_experiment_statistics = []
@@ -113,6 +115,7 @@ if __name__ == "__main__":
     for name, build_model in BENCHMARK_MODELS.items():
         nr_of_experiments = 5
         timeout = 5 * 60 # 5 minutes per run
+        print(f"running IOTS: {name}")
         run_statistics = run_benchmark(build_model(), timeout, nr_of_experiments=nr_of_experiments)
 
         print_statistics(f"{name} mean over {nr_of_experiments} experiments with stdev", run_statistics)
