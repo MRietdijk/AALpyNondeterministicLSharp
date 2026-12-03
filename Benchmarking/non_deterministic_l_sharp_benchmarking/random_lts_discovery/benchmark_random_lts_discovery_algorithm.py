@@ -1,3 +1,7 @@
+from threading import Thread
+from pathlib import Path
+import numpy as np
+
 from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import RandomLtsDiscovery
 from aalpy.automata import Lts
 from aalpy.SULs import LtsRandomSUL
@@ -18,12 +22,8 @@ from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import (
     DECISION_INPUT_NAME,
     BASIS_RESET_NAME,
 )
-from threading import Thread
-from time import sleep
-from pathlib import Path
-import numpy as np
 
-DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[2] / 'DotModels' / 'lts'
+DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
 
 def print_statistics(title: str, statistics: dict[str, list[float]]) -> None:
@@ -90,6 +90,8 @@ def run_thread(learning_algorithm: RandomLtsDiscovery, visualize_process: bool =
     thread = Thread(target=learning_algorithm.run, args=(100, visualize_process))
     thread.start()
     thread.join(timeout=timeout)
+    learning_algorithm.request_stop()
+    thread.join()
 
     return learning_algorithm.get_statistics()
 
