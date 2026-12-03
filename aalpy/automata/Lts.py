@@ -83,15 +83,6 @@ class LtsState(AutomatonState, Generic[InputType, OutputType]):
     def successor_states(self, label: TransitionLabel) -> list['LtsState[InputType, OutputType]']:
         return self.transitions.get(label, [])
 
-    def tau_closure(self) -> set['LtsState[InputType, OutputType]']:
-        next_nodes = self.transitions.get(TAU, [])
-        if next_nodes:
-            nodes_set = set()
-            for node in next_nodes:
-                nodes_set |= node.tau_closure()
-            return nodes_set
-        return {self}
-
     def add_input(self, inp: InputType, target: 'LtsState[InputType, OutputType]') -> None:
         self.transitions.setdefault(In(inp), []).append(target)
 
@@ -116,31 +107,35 @@ class Lts(Automaton[LtsState[InputType, OutputType]]):
 
     def reset_to_initial(self) -> None:
         """
-        Resets the set of current states to the initial state.
+        Resets the current state to the initial state. Internal transitions are only taken at the next step.
         """
         super().reset_to_initial()
-        self.current_state = choice(list(self.initial_state.tau_closure()))
 
     def step(self, letter: In[InputType] | None) -> Out[OutputType] | Out[Quiescence] | None:
         """
-        Updates the set of current states, the states the LTS can be in after the labels executed so far.
-        If letter is an input label: take that input transition and return None.
-        If letter is None: let the system produce an output. Picks one output enabled in the current states at
-        random, moves to the states after that output and returns its label (QUIESCENCE if a current state is
-        quiescent and it is picked).
-        Internal transitions are taken silently, before and after the input or output.
+        Executes one random step from the current state. Internal transitions are taken lazily: before the
+        label, the LTS non-deterministically either stays in the current state or moves to a state reachable
+        with internal transitions.
+        If letter is an input label: picks at random a state in the τ-closure of the current state that enables
+        the input, takes the input from there and returns None.
+        If letter is None: picks at random a state in the τ-closure of the current state and an output enabled in
+        it (QUIESCENCE only in stable quiescent states), takes that output and returns its label. A state without
+        outputs is thus always left through an internal transition.
         """
-            
+        reachable = self.tau_closure({self.current_state})
+
         if letter is not None:
-            target = choice(self.current_state.transitions[letter])
-            if not target:
+            candidates = [state for state in reachable if letter in state.transitions]
+            if not candidates:
                 raise ValueError(f"input {letter} is not enabled in {self.current_state.state_id}")
-            self.current_state = target
+            self.current_state = choice(choice(candidates).transitions[letter])
             return None
 
-        output = choice(list(self._enabled_outputs(self.current_state)))
-
-        self.current_state = choice(list(choice(self._successors(self.current_state, output)).tau_closure()))
+        candidates = [(state, output) for state in reachable for output in self._enabled_outputs(state)]
+        if not candidates:
+            raise ValueError(f"no output reachable from {self.current_state.state_id} (divergence)")
+        state, output = choice(candidates)
+        self.current_state = choice(self._successors(state, output))
 
         return output
 
