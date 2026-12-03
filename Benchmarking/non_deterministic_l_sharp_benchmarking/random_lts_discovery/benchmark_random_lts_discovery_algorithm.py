@@ -87,7 +87,7 @@ def format_statistics(statistics: list[dict[str, float]]):
 
 
 def run_thread(learning_algorithm: RandomLtsDiscovery, visualize_process: bool = False, timeout: int = 180) -> dict[str, float]:
-    thread = Thread(target=learning_algorithm.run, args=(200,visualize_process))
+    thread = Thread(target=learning_algorithm.run, args=(100, visualize_process))
     thread.start()
     thread.join(timeout=timeout)
 

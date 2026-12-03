@@ -96,11 +96,11 @@ class RandomLtsDiscovery():
             case Decision.DO_OUTPUT:
                 self.statistics[DECISION_OUTPUT_NAME] += 1
                 output = self.sul.query()
+                current_node.add_node_out_step()
 
                 # Checks if the current node is already complete, while another output is found.
                 # If this is the case, the basis is not valid anymore, and we do a reset of the basis.
                 if current_node.is_complete and (output not in current_node.outputs()):
-                    print("FUNDAMENTAL RESET")
                     self.statistics[BASIS_RESET_NAME] += 1
                     self.observation_tree.reset_basis()
 
@@ -201,9 +201,8 @@ class RandomLtsDiscovery():
         while not stop_requested() and (max_steps is None or step < max_steps):
             self.observation_tree.promotion_rule()
             current_node, action = self.do_random_action(current_node, decisions)
-            current_node.add_state_visit()
 
-            if current_node.nr_of_state_visits() == state_visits_before_completion:
+            if current_node.nr_of_node_out_steps() == state_visits_before_completion:
                 current_node.mark_complete()
 
             step += 1

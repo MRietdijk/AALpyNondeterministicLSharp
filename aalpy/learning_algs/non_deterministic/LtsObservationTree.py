@@ -41,7 +41,7 @@ class LtsNode:
         self.incomming_transition_label = incomming_transition_label
         self.is_complete:bool = is_complete
         self.is_stable = is_stable
-        self.state_visits = 0
+        self.node_out_steps = 0
 
     def extend_and_get(self, label: Label) -> 'LtsNode':
         """
@@ -159,11 +159,11 @@ class LtsNode:
         """
         return self.get_witness(node) != None
 
-    def add_state_visit(self):
-        self.state_visits += 1
+    def add_node_out_step(self):
+        self.node_out_steps += 1
 
-    def nr_of_state_visits(self):
-        return self.state_visits
+    def nr_of_node_out_steps(self):
+        return self.node_out_steps
 
     def __repr__(self):
         """
