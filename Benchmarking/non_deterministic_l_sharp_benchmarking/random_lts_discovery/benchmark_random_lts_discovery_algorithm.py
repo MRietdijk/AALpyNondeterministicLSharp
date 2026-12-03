@@ -89,10 +89,7 @@ def format_statistics(statistics: list[dict[str, float]]):
 def run_thread(learning_algorithm: RandomLtsDiscovery, visualize_process: bool = False, timeout: int = 180) -> dict[str, float]:
     thread = Thread(target=learning_algorithm.run, args=(200,visualize_process))
     thread.start()
-    sleep(timeout)
-
-    learning_algorithm.request_stop()
-    thread.join()
+    thread.join(timeout=timeout)
 
     return learning_algorithm.get_statistics()
 
@@ -112,7 +109,7 @@ BENCHMARK_MODELS = {
 
 if __name__ == "__main__":
     for name, build_model in BENCHMARK_MODELS.items():
-        nr_of_experiments = 10
+        nr_of_experiments = 5
         timeout = 5 * 60 # 5 minutes per run
         run_statistics = run_benchmark(build_model(), timeout, nr_of_experiments=nr_of_experiments)
 

@@ -216,6 +216,7 @@ class RandomLtsDiscovery():
                 self.statistics[REQUIRED_RESETS_NAME] = self.statistics[DECISION_RESET_NAME]
                 self.statistics[REQUIRED_NR_OF_TREE_STATES] = self.observation_tree.get_nr_of_states()
                 self.statistics[REQUIRED_RUNTIME] = round(perf_counter() - start - paused_time, 2)
+                break
 
 
             if view is not None and (view.should_redraw() or view.paused):
