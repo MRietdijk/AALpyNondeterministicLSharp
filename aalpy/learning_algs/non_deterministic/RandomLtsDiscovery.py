@@ -12,7 +12,6 @@ from aalpy.SULs import LtsRandomSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.utils import save_automaton_to_file
 
-OUTPUT_QUERIES_NAME             = "output_queries"
 DECISION_INPUT_NAME             = "input_decisions"
 DECISION_OUTPUT_NAME            = "output_decisions"
 DECISION_RESET_NAME             = "reset_decisions"
@@ -20,6 +19,12 @@ NR_OF_TREE_STATES_NAME          = "nr_of_tree_states"
 NR_OF_HYPOTHESIS_STATES_NAME    = "nr_of_hypothesis_states"
 RUN_TIME_NAME                   = "runtime_(s)"
 BASIS_RESET_NAME                = "basis_reset"
+MODEL_IS_LEARNED_NAME           = "model_is_learned"
+REQUIRED_OUTPUTS_NAME           = "required_nr_of_output_queries"
+REQUIRED_INPUTS_NAME            = "required_nr_of_inputs"
+REQUIRED_RESETS_NAME            = "required_nr_of_resets"
+REQUIRED_NR_OF_TREE_STATES      = "required_nr_of_tree_states"
+REQUIRED_RUNTIME                = "required_runtime"
 
 
 
@@ -42,12 +47,12 @@ class RandomLtsDiscovery():
         :param Lts model_under_learning: The actual labelled transition system.
         """
         self.sul: LtsRandomSUL = sul
-        oracle = PerfectKnowledgeLtsOracle(alphabet, sul, model_under_learning)
-        self.observation_tree = LtsObservationTree(set(alphabet), sul, oracle)
+        self.oracle = PerfectKnowledgeLtsOracle(alphabet, sul, model_under_learning)
+        self.observation_tree = LtsObservationTree(set(alphabet), sul, self.oracle)
         self.alphabet = alphabet
+        self.stop_requested = False
 
         self.statistics = {
-            OUTPUT_QUERIES_NAME: .0,
             DECISION_INPUT_NAME: .0,
             DECISION_OUTPUT_NAME: .0,
             DECISION_RESET_NAME: .0,
@@ -55,30 +60,16 @@ class RandomLtsDiscovery():
             NR_OF_HYPOTHESIS_STATES_NAME: .0,
             RUN_TIME_NAME: .0,
             BASIS_RESET_NAME: .0,
+            MODEL_IS_LEARNED_NAME: .0,
+            REQUIRED_OUTPUTS_NAME: .0,
+            REQUIRED_INPUTS_NAME: .0,
+            REQUIRED_RESETS_NAME: .0,
+            REQUIRED_NR_OF_TREE_STATES: .0,
+            REQUIRED_RUNTIME: .0,
         }
 
-    def print_statistics(self) -> None:
-        """Pretty-print the statistics dict as an aligned table."""
-
-        def fmt(name, value):
-            if name == RUN_TIME_NAME:
-                return f"{value:,.3f} s"
-            # Counts are stored as floats; show them as ints when they're whole numbers
-            if float(value).is_integer():
-                return f"{int(value):,}"
-            return f"{value:,.2f}"
-
-        rows = [(str(k), fmt(k, v)) for k, v in self.statistics.items()]
-        key_w = max(len(k) for k, _ in rows)
-        val_w = max(len(v) for _, v in rows)
-        width = key_w + val_w + 3
-
-        print(f"┌{'─' * (width + 2)}┐")
-        print(f"│ {"Random Lts Discovery".center(width)} │")
-        print(f"├{'─' * (width + 2)}┤")
-        for k, v in rows:
-            print(f"│ {k.ljust(key_w)} : {v.rjust(val_w)} │")
-        print(f"└{'─' * (width + 2)}┘")
+    def get_statistics(self) -> dict[str, float]:
+        return self.statistics
 
 
     def do_random_action(self, current_node: LtsNode, decisions: list[Decision]) -> tuple[LtsNode, str]:
@@ -155,7 +146,19 @@ class RandomLtsDiscovery():
                   status)
         return hypothesis
 
-    def run(self, state_visits_before_completion: int, print_statistics: bool = True, visualize: bool = False, redraw_interval: float = 0.5,
+    def request_stop(self):
+        self.stop_requested = True
+
+    def model_is_learned(self):
+        try:
+            hypothesis = self.observation_tree.build_hypothesis()
+        except AssertionError:
+            return False
+        return self.oracle.find_cex(hypothesis) is None
+
+
+
+    def run(self, state_visits_before_completion: int, visualize: bool = False, redraw_interval: float = 0.5,
             max_steps: int | None = None, depth_below_frontier: int = 2, max_tree_nodes: int = 40) -> SuspensionAutomaton:
         """
         The overall loop of the random lts discovery algorithm. The loop runs until 'q' is pressed or max_steps actions
@@ -189,18 +192,10 @@ class RandomLtsDiscovery():
             def stop_requested() -> bool:
                 return view.stop_requested
         else:
-            try:
-                import keyboard
+            def stop_requested() -> bool:
+                return self.stop_requested
 
-                def stop_requested() -> bool:
-                    return keyboard.is_pressed('q')
-            except ImportError:
-                # Without the keyboard library the run can only end through max_steps.
-                if max_steps is None:
-                    raise
-
-                def stop_requested() -> bool:
-                    return False
+        model_learned_check_done = False
 
         # The actual overall loop of the algorithm
         while not stop_requested() and (max_steps is None or step < max_steps):
@@ -212,6 +207,16 @@ class RandomLtsDiscovery():
                 current_node.mark_complete()
 
             step += 1
+
+            if not model_learned_check_done and self.model_is_learned():
+                model_learned_check_done = True
+                self.statistics[MODEL_IS_LEARNED_NAME] = 1.
+                self.statistics[REQUIRED_OUTPUTS_NAME] = self.statistics[DECISION_OUTPUT_NAME]
+                self.statistics[REQUIRED_INPUTS_NAME] = self.statistics[DECISION_INPUT_NAME]
+                self.statistics[REQUIRED_RESETS_NAME] = self.statistics[DECISION_RESET_NAME]
+                self.statistics[REQUIRED_NR_OF_TREE_STATES] = self.observation_tree.get_nr_of_states()
+                self.statistics[REQUIRED_RUNTIME] = round(perf_counter() - start - paused_time, 2)
+
 
             if view is not None and (view.should_redraw() or view.paused):
                 self._draw(view, step, action, current_node, depth_below_frontier)
@@ -227,12 +232,7 @@ class RandomLtsDiscovery():
         # Gathering statistics
         self.statistics[NR_OF_HYPOTHESIS_STATES_NAME] = len(hypothesis.states)
         self.statistics[RUN_TIME_NAME] = round(end - start - paused_time, 2)
-        self.statistics[OUTPUT_QUERIES_NAME] = self.sul.num_queries
         self.statistics[NR_OF_TREE_STATES_NAME] = self.observation_tree.get_nr_of_states()
-
-        # Printing statistics, if requested
-        if print_statistics:
-            self.print_statistics()
 
         if view is not None:
             view.close()

@@ -1,0 +1,119 @@
+from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import RandomLtsDiscovery
+from aalpy.automata import Lts
+from aalpy.SULs import LtsRandomSUL
+from aalpy.utils import load_automaton_from_file
+from aalpy.utils.BenchmarkLtsModels import *
+from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import (
+    RUN_TIME_NAME, 
+    REQUIRED_RUNTIME, 
+    MODEL_IS_LEARNED_NAME,
+    REQUIRED_RESETS_NAME,
+    REQUIRED_OUTPUTS_NAME,
+    REQUIRED_NR_OF_TREE_STATES,
+    REQUIRED_INPUTS_NAME,
+    NR_OF_TREE_STATES_NAME,
+    NR_OF_HYPOTHESIS_STATES_NAME,
+    DECISION_RESET_NAME,
+    DECISION_OUTPUT_NAME,
+    DECISION_INPUT_NAME,
+    BASIS_RESET_NAME,
+)
+from threading import Thread
+from time import sleep
+from pathlib import Path
+import numpy as np
+
+DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[2] / 'DotModels' / 'lts'
+
+
+def print_statistics(title: str, statistics: dict[str, list[float]]) -> None:
+    """Pretty-print the statistics dict as an aligned table."""
+
+    def fmt(name, values):
+        if name == RUN_TIME_NAME or name == REQUIRED_RUNTIME:
+            return f"{np.mean(values):,.3f} s ± {np.std(values):,.2f}"
+        if name == MODEL_IS_LEARNED_NAME:
+            return f"{int(np.sum(values))} out of {len(values)} times"
+        return f"{np.mean(values):,.2f} ± {np.std(values):,.2f}"
+
+    rows = [(str(k), fmt(k, v)) for k, v in statistics.items()]
+    key_w = max(len(k) for k, _ in rows)
+    val_w = max(len(v) for _, v in rows)
+    width = key_w + val_w + 3
+
+    print(f"┌{'─' * (width + 2)}┐")
+    print(f"│ {title.center(width)} │")
+    print(f"├{'─' * (width + 2)}┤")
+    for k, v in rows:
+        print(f"│ {k.ljust(key_w)} : {v.rjust(val_w)} │")
+    print(f"└{'─' * (width + 2)}┘")
+
+def run_benchmark(iots: Lts, runtime_s: int, visualize_process: bool = False, nr_of_experiments: int = 10) -> dict[str, list[float]]:
+    overall_experiment_statistics = []
+
+    for _ in range(nr_of_experiments):
+        iots.reset_to_initial()
+        sul = LtsRandomSUL(iots)
+
+        learning_algorithm = RandomLtsDiscovery(iots.get_input_alphabet(), sul, iots)
+        statistics = run_thread(learning_algorithm, visualize_process, runtime_s)
+        overall_experiment_statistics.append(statistics)
+
+    return format_statistics(overall_experiment_statistics)
+
+def format_statistics(statistics: list[dict[str, float]]):
+    stat_lists = {
+        DECISION_INPUT_NAME: [],
+        DECISION_OUTPUT_NAME: [],
+        DECISION_RESET_NAME: [],
+        NR_OF_TREE_STATES_NAME: [],
+        NR_OF_HYPOTHESIS_STATES_NAME: [],
+        RUN_TIME_NAME: [],
+        BASIS_RESET_NAME: [],
+        MODEL_IS_LEARNED_NAME: [],
+        REQUIRED_OUTPUTS_NAME: [],
+        REQUIRED_INPUTS_NAME: [],
+        REQUIRED_RESETS_NAME: [],
+        REQUIRED_NR_OF_TREE_STATES: [],
+        REQUIRED_RUNTIME: [],
+    }
+
+    for statistic in statistics:
+        for metric, value in statistic.items():
+            stat_lists[metric].append(value)
+
+    return stat_lists
+
+
+
+def run_thread(learning_algorithm: RandomLtsDiscovery, visualize_process: bool = False, timeout: int = 180) -> dict[str, float]:
+    thread = Thread(target=learning_algorithm.run, args=(200,visualize_process))
+    thread.start()
+    sleep(timeout)
+
+    learning_algorithm.request_stop()
+    thread.join()
+
+    return learning_algorithm.get_statistics()
+
+
+BENCHMARK_MODELS = {
+    'coffee_machine': coffee_machine,
+    'non_deterministic_example': non_deterministic_example,
+    'volpato_tretmans_1_iots': volpato_tretmans_1_iots,
+    'volpato_tretmans_2_iots': volpato_tretmans_2_iots,
+    'mqtt_broker': mqtt_broker,
+    'unstable_sul': unstable_sul,
+    'another_stable_example': another_stable_example,
+    'tcp': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', 'lts'),
+    'le_3_center': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Center.dot', 'lts'),
+    'le_3_side': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Side.dot', 'lts'),
+}
+
+if __name__ == "__main__":
+    for name, build_model in BENCHMARK_MODELS.items():
+        nr_of_experiments = 10
+        timeout = 5 * 60 # 5 minutes per run
+        run_statistics = run_benchmark(build_model(), timeout, nr_of_experiments=nr_of_experiments)
+
+        print_statistics(f"{name} mean over {nr_of_experiments} experiments with stdev", run_statistics)
