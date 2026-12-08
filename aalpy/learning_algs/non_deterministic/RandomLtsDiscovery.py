@@ -314,6 +314,11 @@ class RandomLtsDiscovery():
 
         # The actual overall loop of the algorithm
         while not stop_requested() and (max_steps is None or step < max_steps):
+            suggested_trace = self.suggest_trace(current_node)
+
+            if suggested_trace:
+                current_node, _ = self.do(current_node, suggested_trace)
+
             decision = self.calculate_stochastic_current_policy_action(current_node)
             current_node, action = self.do_action(current_node, decision)
 
@@ -363,8 +368,8 @@ class RandomLtsDiscovery():
 if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
-    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
-    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
     # lts = volpato_tretmans_2_iots()
     sul = LtsRandomSUL(lts)
 
