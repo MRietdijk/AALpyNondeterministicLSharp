@@ -14,7 +14,7 @@ from aalpy.SULs import LtsRandomSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.utils import save_automaton_to_file
 from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots
-from aalpy.automata.Lts import Trace
+from aalpy.automata.Lts import Trace, Out, In
 
 DECISION_INPUT_NAME             = "input_decisions"
 DECISION_OUTPUT_NAME            = "output_decisions"
@@ -76,6 +76,28 @@ class RandomLtsDiscovery():
     def get_statistics(self) -> dict[str, float]:
         return self.statistics
 
+    def do_output(self, current_node: LtsNode) -> tuple[LtsNode, Out]:
+        self.statistics[DECISION_OUTPUT_NAME] += 1
+        output = self.sul.query()
+        current_node.add_node_out_step()
+
+        # Checks if the current node is already complete, while another output is found.
+        # If this is the case, the basis is not valid anymore, and we do a reset of the basis.
+        if current_node.is_complete and (output not in current_node.outputs()):
+            self.statistics[BASIS_RESET_NAME] += 1
+            self.observation_tree.reset_basis()
+
+
+        return current_node.extend_and_get(output), output
+
+    def do_input(self, current_node: LtsNode, input_label: In) -> LtsNode:
+        self.statistics[DECISION_INPUT_NAME] += 1
+        self.sul.step(input_label)
+        return current_node.extend_and_get(input_label)
+
+    def do_reset(self):
+        self.statistics[DECISION_RESET_NAME] += 1
+        self.sul.pre()
 
     def do_action(self, current_node: LtsNode, decision: Decision) -> tuple[LtsNode, str]:
         """
@@ -94,26 +116,14 @@ class RandomLtsDiscovery():
         
         match decision:
             case Decision.DO_INPUT:
-                self.statistics[DECISION_INPUT_NAME] += 1
                 chosen_input = choice(self.alphabet)
-                self.sul.step(chosen_input)
-                return current_node.extend_and_get(chosen_input), f"INPUT {chosen_input}"
+                next_node = self.do_input(current_node, chosen_input)
+                return next_node, f"INPUT {chosen_input}"
             case Decision.DO_OUTPUT:
-                self.statistics[DECISION_OUTPUT_NAME] += 1
-                output = self.sul.query()
-                current_node.add_node_out_step()
-
-                # Checks if the current node is already complete, while another output is found.
-                # If this is the case, the basis is not valid anymore, and we do a reset of the basis.
-                if current_node.is_complete and (output not in current_node.outputs()):
-                    self.statistics[BASIS_RESET_NAME] += 1
-                    self.observation_tree.reset_basis()
-
-
-                return current_node.extend_and_get(output), f"OUTPUT {output}"
+                next_node, output = self.do_output(current_node)
+                return next_node, f"OUTPUT {output}"
             case Decision.RESET:
-                self.statistics[DECISION_RESET_NAME] += 1
-                self.sul.pre()
+                self.do_reset()
                 return self.observation_tree.root, "RESET"
             case Decision.DO_PROMOTION:
                 self.observation_tree.promotion_rule()
@@ -198,6 +208,22 @@ class RandomLtsDiscovery():
         witness = choice(list(candidates[0].witness_list[candidates[1]]))
 
         return witness
+
+    def do(self, begin_node: LtsNode, trace: Trace) -> tuple[LtsNode, bool]:
+        current_node = begin_node
+        current_trace = trace
+        while current_trace:
+            current_label = current_trace[0]
+            current_trace = current_trace[1:]
+
+            if isinstance(current_label, Out):
+                current_node, output = self.do_output(current_node)
+                if output != current_label:
+                    return current_node, False
+            elif isinstance(current_label, In):
+                current_node = self.do_input(current_node, current_label)
+
+        return current_node, True
         
         
     def calculate_stochastic_current_policy_action(self, current_node: LtsNode) -> Decision:
@@ -337,8 +363,8 @@ class RandomLtsDiscovery():
 if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
-    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
-    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
+    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
     # lts = volpato_tretmans_2_iots()
     sul = LtsRandomSUL(lts)
 

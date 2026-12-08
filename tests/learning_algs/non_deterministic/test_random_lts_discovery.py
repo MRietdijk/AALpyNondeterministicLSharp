@@ -32,3 +32,30 @@ class TestRandomLtsDisovery(unittest.TestCase):
 
         self.assertEqual(witness, (Out('coffee'),))
 
+    def test_can_always_do_input(self):
+        _, b = self.learn_algorithm.do(self.learn_algorithm.observation_tree.root, (In('coin'),) * 20)
+        self.assertTrue(b)
+
+    def test_do_normal_trace(self):
+        _, b = self.learn_algorithm.do(self.learn_algorithm.observation_tree.root, (In('coin'), Out('coffee')))
+
+        t_1 = self.learn_algorithm.observation_tree.tree_after((In('coin'),))
+
+        assert t_1 is not None
+
+        if b:
+            self.assertEqual(t_1.outputs(), {Out('coffee')})
+        else:
+            self.assertEqual(t_1.outputs(), {Out('tea')})
+
+    def test_fail_undoable_trace(self):
+        _, b = self.learn_algorithm.do(self.learn_algorithm.observation_tree.root, (In('coin'), Out('cappuchino')))
+
+        self.assertFalse(b)
+
+
+        t_1 = self.learn_algorithm.observation_tree.tree_after((In('coin'),))
+
+        assert t_1 is not None
+
+        self.assertIn(t_1.outputs().pop(), {Out('tea'), Out('coffee')})
