@@ -72,7 +72,7 @@ class LtsObservationTreeTest(unittest.TestCase):
         frontier = self.ob_tree.get_frontier()
         self.assertEqual(len(frontier), 0)
 
-        self.ob_tree.insert_observation([In('coin')])
+        self.ob_tree.insert_observation((In('coin'),))
 
         frontier = self.ob_tree.get_frontier()
 
@@ -108,7 +108,7 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertCountEqual(output_set, list(self.root.outputs()))
 
     def test_no_witness_between_two_nodes_which_are_not_yet_apart(self):
-        new_observation = [In('coin'), Out('coffee')]
+        new_observation = (In('coin'), Out('coffee'))
         self.ob_tree.insert_observation(new_observation)
 
         q = self.ob_tree.tree_after(new_observation[:1])
@@ -124,16 +124,16 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertFalse(r.is_apart_from(q))
 
     def test_trivial_witness_between_two_nodes_can_be_found(self):
-        coffee_observation = [In('coin'), Out('coffee')]
-        tea_observation = [In('coin'), Out('tea')]
-        witnesses = [[Out('coffee')], [Out('tea')]]
+        coffee_observation = (In('coin'), Out('coffee'))
+        tea_observation = (In('coin'), Out('tea'))
+        witnesses = [(Out('coffee'),), (Out('tea'),)]
 
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.ob_tree.insert_observation(coffee_observation)
         self.ob_tree.insert_observation(tea_observation)
 
         q = self.root
-        r = self.ob_tree.tree_after([In('coin')])
+        r = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
         assert r is not None
@@ -149,27 +149,27 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertIn(q.get_witness(r), witnesses)
 
     def test_after_quiescence_state_is_complete_and_extended_with_stable_quiescence(self):
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
 
-        q = self.ob_tree.tree_after([QUIESCENCE])
+        q = self.ob_tree.tree_after((QUIESCENCE,))
 
         assert q is not None
 
         self.assertTrue(q.is_stable)
         self.assertTrue(q.is_complete)
-        self.assertIs(q, self.ob_tree.tree_after([QUIESCENCE, QUIESCENCE]))
+        self.assertIs(q, self.ob_tree.tree_after((QUIESCENCE, QUIESCENCE)))
 
     def test_no_apartness_between_states_if_not_one_of_them_is_complete(self):
-        coffee_observation = [In('coin'), Out('coffee')]
-        tea_observation = [In('coin'), Out('coffee')]
+        coffee_observation = (In('coin'), Out('coffee'))
+        tea_observation = (In('coin'), Out('coffee'))
 
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.ob_tree.insert_observation(coffee_observation)
         self.ob_tree.insert_observation(tea_observation)
 
 
         q = self.root
-        r = self.ob_tree.tree_after([In('coin')])
+        r = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
         assert r is not None
@@ -180,14 +180,14 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertFalse(r.is_apart_from(q))
 
     def test_state_is_not_apart_from_itself(self):
-        coffee_observation = [In('coin'), Out('coffee')]
-        tea_observation = [In('coin'), Out('coffee')]
+        coffee_observation = (In('coin'), Out('coffee'))
+        tea_observation = (In('coin'), Out('coffee'))
 
         self.ob_tree.insert_observation(coffee_observation)
         self.ob_tree.insert_observation(tea_observation)
 
 
-        r = self.ob_tree.tree_after([In('coin')])
+        r = self.ob_tree.tree_after((In('coin'),))
 
         assert r is not None
 
@@ -198,8 +198,8 @@ class LtsObservationTreeTest(unittest.TestCase):
 
     def test_apartness_witness_is_further(self):
         # does not follow the actual SUL, but is a nice test for apartness
-        many_coins_coffee_observation = [In('coin')] + [Out('coffee')] + [In('coin')] * 8 + [Out('coffee')]
-        many_coins_tea_observation = [In('coin')] + [Out('tea')] + [In('coin')] * 8 + [Out('tea')]
+        many_coins_coffee_observation = (In('coin'),) + (Out('coffee'),) + (In('coin'),) * 8 + (Out('coffee'),)
+        many_coins_tea_observation = (In('coin'),) + (Out('tea'),) + (In('coin'),) * 8 + (Out('tea'),)
 
         self.ob_tree.insert_observation(many_coins_coffee_observation)
         self.ob_tree.insert_observation(many_coins_tea_observation)
@@ -233,11 +233,11 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertIn(r.get_witness(q), witnesses)
 
     def test_apartness_will_terminate_for_two_stable_states(self):
-        self.ob_tree.insert_observation([QUIESCENCE])
-        self.ob_tree.insert_observation([In('coin'), QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
+        self.ob_tree.insert_observation((In('coin'), QUIESCENCE))
 
-        q = self.ob_tree.tree_after([QUIESCENCE])
-        r = self.ob_tree.tree_after([In('coin'), QUIESCENCE])
+        q = self.ob_tree.tree_after((QUIESCENCE,))
+        r = self.ob_tree.tree_after((In('coin'), QUIESCENCE))
 
         assert q is not None
         assert r is not None
@@ -246,11 +246,11 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertFalse(r.is_apart_from(q))
 
     def test_tree_after_not_observed(self):
-        self.assertEqual(self.ob_tree.tree_after([QUIESCENCE]), None)
+        self.assertEqual(self.ob_tree.tree_after((QUIESCENCE,)), None)
 
     def test_get_access_sequence_for_just_observed_state(self):
-        observation = [In('coin')] * 8 + [Out('tea')]
-        observation_2 = [In('coin')] * 7 + [Out('coffee')]
+        observation = (In('coin'),) * 8 + (Out('tea'),)
+        observation_2 = (In('coin'),) * 7 + (Out('coffee'),)
         self.ob_tree.insert_observation(observation)
         self.ob_tree.insert_observation(observation_2)
 
@@ -270,10 +270,10 @@ class LtsObservationTreeTest(unittest.TestCase):
 
 
     def test_get_access_sequence_for_root(self):
-        self.assertEqual(self.ob_tree.get_access_sequence(self.root), [])
+        self.assertEqual(self.ob_tree.get_access_sequence(self.root), ())
 
     def test_stable_get_access_sequence(self):
-        quiescence_trace: Trace = [QUIESCENCE] * 8
+        quiescence_trace: Trace = (QUIESCENCE,) * 8
         self.ob_tree.insert_observation(quiescence_trace)
 
         q = self.ob_tree.tree_after(quiescence_trace)
@@ -282,30 +282,30 @@ class LtsObservationTreeTest(unittest.TestCase):
 
         access_q = self.ob_tree.get_access_sequence(q)
 
-        self.assertEqual([QUIESCENCE], access_q)
+        self.assertEqual((QUIESCENCE,), access_q)
 
     def test_no_successor(self):
-        self.ob_tree.insert_observation([In('coin')])
-        self.ob_tree.insert_observation([Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'),))
+        self.ob_tree.insert_observation((Out('coffee'),))
         
         self.assertIsNone(self.root.get_successor(QUIESCENCE))
         self.assertIsNotNone(self.root.get_successor(In('coin')))
         self.assertIsNotNone(self.root.get_successor(Out('coffee')))
 
     def test_find_candidates_and_identifier(self):
-        self.ob_tree.insert_observation([Out(QUIESCENCE)])
+        self.ob_tree.insert_observation((Out(QUIESCENCE),))
         self.root.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([In('coin'), Out('tea')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
 
         self.ob_tree.promotion_rule()
         self.ob_tree.output_extension_rule()
 
-        self.ob_tree.insert_observation([In('coin')] * 2 + [Out('coffee')])
-        self.ob_tree.insert_observation([In('coin')] * 2 + [Out('tea')])
+        self.ob_tree.insert_observation((In('coin'),) * 2 + (Out('coffee'),))
+        self.ob_tree.insert_observation((In('coin'),) * 2 + (Out('tea'),))
 
-        q = self.ob_tree.tree_after([In('coin')])
-        r = self.ob_tree.tree_after([In('coin')] * 2)
+        q = self.ob_tree.tree_after((In('coin'),))
+        r = self.ob_tree.tree_after((In('coin'),) * 2)
 
         assert q is not None
         assert r is not None
@@ -314,18 +314,18 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertEqual(self.ob_tree.find_identifier(r), q)
 
     def test_find_no_identifier_multiple_candidates(self):
-        self.ob_tree.insert_observation([Out(QUIESCENCE)])
+        self.ob_tree.insert_observation((Out(QUIESCENCE),))
         self.root.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([In('coin'), Out('tea')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
 
         self.ob_tree.promotion_rule()
         self.ob_tree.output_extension_rule()
 
-        self.ob_tree.insert_observation([In('coin')] * 2 + [Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'),) * 2 + (Out('coffee'),))
 
-        q = self.ob_tree.tree_after([In('coin')])
-        r = self.ob_tree.tree_after([In('coin')] * 2)
+        q = self.ob_tree.tree_after((In('coin'),))
+        r = self.ob_tree.tree_after((In('coin'),) * 2)
 
         assert q is not None
         assert r is not None
@@ -336,9 +336,9 @@ class LtsObservationTreeTest(unittest.TestCase):
 
         self.assertEqual(self.ob_tree.basis, set([self.root, q, r]))
 
-        self.ob_tree.insert_observation([In('coin')] * 3 + [Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'),) * 3 + (Out('coffee'),))
 
-        p = self.ob_tree.tree_after([In('coin')] * 3)
+        p = self.ob_tree.tree_after((In('coin'),) * 3)
 
         assert p is not None
 
@@ -347,15 +347,15 @@ class LtsObservationTreeTest(unittest.TestCase):
 
     def test_basis_state_identifies_itself(self):
         self.assertEqual(self.ob_tree.find_identifier(self.root), self.root)
-        self.ob_tree.insert_observation([In('coin')])
+        self.ob_tree.insert_observation((In('coin'),))
         self.assertEqual(self.ob_tree.find_candidates(self.root), set([self.root]))
 
     def test_find_no_identifier_no_candidates(self):
-        self.ob_tree.insert_observation([QUIESCENCE])
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((QUIESCENCE,))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
         self.root.mark_complete()
 
-        q = self.ob_tree.tree_after([In('coin')])
+        q = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
 
@@ -364,13 +364,13 @@ class LtsObservationTreeTest(unittest.TestCase):
 
 
     def test_to_dot(self):
-        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
-        coin_node = self.ob_tree.tree_after([In('coin')])
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))
+        coin_node = self.ob_tree.tree_after((In('coin'),))
         assert coin_node is not None
         self.root.mark_complete()
 
-        tea_node = self.ob_tree.tree_after([In('coin'), Out('tea')])
-        quiescent_node = self.ob_tree.tree_after([In('coin'), Out('tea'), QUIESCENCE])
+        tea_node = self.ob_tree.tree_after((In('coin'), Out('tea')))
+        quiescent_node = self.ob_tree.tree_after((In('coin'), Out('tea'), QUIESCENCE))
         assert tea_node is not None and quiescent_node is not None
 
         dot = self.ob_tree.to_dot(highlight={coin_node})
@@ -388,12 +388,12 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertIn(f'{quiescent} -> {quiescent} [label="!δ"];', dot)
 
     def test_to_dot_max_depth_replaces_hidden_subtrees_by_placeholders(self):
-        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        coin_node = self.ob_tree.tree_after([In('coin')])
-        tea_node = self.ob_tree.tree_after([In('coin'), Out('tea')])
-        coffee_node = self.ob_tree.tree_after([In('coin'), Out('coffee')])
-        quiescent_node = self.ob_tree.tree_after([In('coin'), Out('tea'), QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        coin_node = self.ob_tree.tree_after((In('coin'),))
+        tea_node = self.ob_tree.tree_after((In('coin'), Out('tea')))
+        coffee_node = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        quiescent_node = self.ob_tree.tree_after((In('coin'), Out('tea'), QUIESCENCE))
         assert coin_node is not None and tea_node is not None and coffee_node is not None and quiescent_node is not None
 
         dot = self.ob_tree.to_dot(highlight={quiescent_node}, max_depth=1)
@@ -409,12 +409,12 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertIn(f'{coin} -> p_{coffee_node.id} [label="!coffee"];', dot)
 
     def test_to_dot_without_max_depth_has_no_placeholders(self):
-        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))
         self.assertNotIn('p_', self.ob_tree.to_dot())
 
     def test_nr_of_states_up_to_depth(self):
-        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
 
         self.assertEqual(self.ob_tree.get_nr_of_states(), 5)
         self.assertEqual(self.ob_tree.get_nr_of_states(0), 1)
@@ -424,38 +424,62 @@ class LtsObservationTreeTest(unittest.TestCase):
 
     def test_frontier_depth(self):
         self.assertEqual(self.ob_tree.get_frontier_depth(), 0)
-        self.ob_tree.insert_observation([In('coin'), Out('tea')])
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
         self.assertEqual(self.ob_tree.get_frontier_depth(), 1)
-        coin_node = self.ob_tree.tree_after([In('coin')])
+        coin_node = self.ob_tree.tree_after((In('coin'),))
         assert coin_node is not None
         self.ob_tree.basis.add(coin_node)
         self.assertEqual(self.ob_tree.get_frontier_depth(), 2)
 
     def test_extension_enabled_and_not_enabled(self):
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
 
         self.assertTrue(self.root.is_enabled(QUIESCENCE))
         self.assertFalse(self.root.is_enabled(In('coin')))
 
     def test_witness_list(self):
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
 
         self.root.mark_complete()
-        q_1 = self.ob_tree.tree_after([In('coin')])
+        q_1 = self.ob_tree.tree_after((In('coin'),))
         assert q_1 is not None
 
         self.assertTrue(self.root.is_apart_from(q_1))
-        print("after is apart")
 
-        self.assertEqual(self.root.witness_list.get(q_1), self.root.get_witness(q_1))
-        self.assertEqual(q_1.witness_list.get(self.root), self.root.get_witness(q_1))
+        self.assertIn(self.root.get_witness(q_1), self.root.witness_list[q_1])
+        self.assertIn(self.root.get_witness(q_1), q_1.witness_list[self.root])
 
         self.ob_tree.reset_basis()
 
         self.assertEqual(self.root.witness_list, {})
         self.assertEqual(q_1.witness_list, {})
         self.assertEqual(self.ob_tree.basis, {self.root})
+
+    def test_is_in_frontier(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.assertFalse(self.ob_tree.is_in_frontier(self.root))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+        
+        self.root.mark_complete()
+        q_1 = self.ob_tree.tree_after((In('coin'),))
+        assert q_1 is not None
+
+        self.assertTrue(self.ob_tree.is_in_frontier(q_1))
+
+        self.ob_tree.promotion_rule()
+
+        self.assertFalse(self.ob_tree.is_in_frontier(q_1))
+
+        q_2 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        q_3 = self.ob_tree.tree_after((QUIESCENCE,))
+
+        assert q_2 is not None
+        assert q_3 is not None
+
+        self.assertTrue(self.ob_tree.is_in_frontier(q_2))
+        self.assertTrue(self.ob_tree.is_in_frontier(q_3))
+                
 
 class LtsObservationTreeOracleUsesTest(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
@@ -475,13 +499,13 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
         self.assertFalse(b)
         self.assertTrue(b_prime)
 
-        self.assertIsNotNone(self.ob_tree.tree_after([QUIESCENCE]))
+        self.assertIsNotNone(self.ob_tree.tree_after((QUIESCENCE,)))
         self.assertTrue(self.root.is_enabled)
 
     def test_check_complete_output_after_coin(self):
-        self.ob_tree.insert_observation([In('coin'), Out('tea')])
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
 
-        q = self.ob_tree.tree_after([In('coin')])
+        q = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
 
@@ -494,9 +518,9 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
 
 
     def test_assertion_all_observations_in_tree_are_from_sul(self):
-        self.ob_tree.insert_observation([In('coin'), Out('cappuchino')])
+        self.ob_tree.insert_observation((In('coin'), Out('cappuchino')))
 
-        q = self.ob_tree.tree_after([In('coin')])
+        q = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
 
@@ -506,7 +530,7 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
         self.assertTrue(self.ob_tree.do(self.root, []))
 
     def test_do_new_trace_in_tree(self):
-        trace = [In('coin'), Out('coffee')]
+        trace = (In('coin'), Out('coffee'))
         b = self.ob_tree.do(self.root, trace)
         q = self.ob_tree.tree_after(trace)
 
@@ -515,7 +539,7 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
 
 
     def test_do_new_trace_not_in_tree(self):
-        trace = [In('coin'), Out('tea'), Out('coffee')]
+        trace = (In('coin'), Out('tea'), Out('coffee'))
 
         b = self.ob_tree.do(self.root, trace)
         q = self.ob_tree.tree_after(trace[:1])
@@ -529,7 +553,7 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
         self.assertTrue(r.is_complete)
 
     def test_do_quiescent_trace(self):
-        trace: Trace = [QUIESCENCE] * 8
+        trace: Trace = (QUIESCENCE,) * 8
 
         b = self.ob_tree.do(self.root, trace)
 
@@ -543,7 +567,7 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
     def test_do_non_observable_non_determinism(self):
         self._init_with(non_observable_non_deterministic_coffee_machine())
 
-        trace: Trace = [In('coin')]
+        trace: Trace = (In('coin'),)
 
         self.ob_tree.insert_observation(trace)
 
@@ -551,7 +575,7 @@ class LtsObservationTreeOracleUsesTest(unittest.TestCase):
 
         assert q_1 is not None
 
-        b = self.ob_tree.do(q_1, [Out('cappuchino')])
+        b = self.ob_tree.do(q_1, (Out('cappuchino'),))
 
         self.assertFalse(b)
         self.assertEqual(q_1.outputs(), set([Out('coffee'), Out('tea'), QUIESCENCE]))
@@ -571,7 +595,7 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
 
     def test_extension_rule(self):
         b = self.ob_tree.input_extension_rule()
-        q = self.ob_tree.tree_after([In('coin')])
+        q = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
 
@@ -584,11 +608,11 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
         self.assertFalse(b_prime)
 
     def test_promotion_rule(self):
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.root.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
         
-        q = self.ob_tree.tree_after([In('coin')])
+        q = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
 
@@ -603,7 +627,7 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
 
         self.ob_tree.output_extension_rule()
 
-        q = self.ob_tree.tree_after([In('coin')])
+        q = self.ob_tree.tree_after((In('coin'),))
 
         assert q is not None
 
@@ -613,16 +637,16 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
     def test_identification_rule_completing_a_node(self):
         self.test_promotion_rule()
 
-        self.ob_tree.insert_observation([In('coin'), In('coin')])
+        self.ob_tree.insert_observation((In('coin'), In('coin')))
 
         b = self.ob_tree.identification_rule()
 
         self.assertTrue(b)
         q_0 = self.root
-        q_1 = self.ob_tree.tree_after([QUIESCENCE])
-        q_2 = self.ob_tree.tree_after([In('coin')])
-        q_3 = self.ob_tree.tree_after([In('coin'), Out('coffee')])
-        q_4 = self.ob_tree.tree_after([In('coin')] * 2)
+        q_1 = self.ob_tree.tree_after((QUIESCENCE,))
+        q_2 = self.ob_tree.tree_after((In('coin'),))
+        q_3 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        q_4 = self.ob_tree.tree_after((In('coin'),) * 2)
 
         assert q_1 is not None
         assert q_2 is not None
@@ -639,18 +663,18 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
     def test_identifying_a_quiescent_state_which_has_outputs_enabled(self):
         self._init_with(non_observable_non_deterministic_coffee_machine())
 
-        quiescent_trace = [In('coin'), QUIESCENCE]
-        tea_trace = [In('coin'), Out('tea')]
-        coffee_trace = [In('coin'), Out('coffee')]
+        quiescent_trace = (In('coin'), QUIESCENCE)
+        tea_trace = (In('coin'), Out('tea'))
+        coffee_trace = (In('coin'), Out('coffee'))
         
         
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.ob_tree.insert_observation(quiescent_trace)
         self.ob_tree.insert_observation(tea_trace)
         self.ob_tree.insert_observation(coffee_trace)
 
         q_0 = self.root
-        q_1 = self.ob_tree.tree_after([In('coin')])
+        q_1 = self.ob_tree.tree_after((In('coin'),))
         q_2 = self.ob_tree.tree_after(quiescent_trace)
         q_3 = self.ob_tree.tree_after(tea_trace)
         q_4 = self.ob_tree.tree_after(coffee_trace)
@@ -673,16 +697,16 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
 
 
     def test_identification_rule_not_completing_a_node(self):
-        self.ob_tree.insert_observation([QUIESCENCE])
-        self.ob_tree.insert_observation([In('coin'), Out('tea')])
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([In('coin')] * 2)
+        self.ob_tree.insert_observation((QUIESCENCE,))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'),) * 2)
 
         q_0 = self.root
-        q_2 = self.ob_tree.tree_after([In('coin')])
-        q_3 = self.ob_tree.tree_after([In('coin'), Out('coffee')])
-        q_4 = self.ob_tree.tree_after([In('coin'), Out('tea')])
-        q_5 = self.ob_tree.tree_after([In('coin')] * 2)
+        q_2 = self.ob_tree.tree_after((In('coin'),))
+        q_3 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        q_4 = self.ob_tree.tree_after((In('coin'), Out('tea')))
+        q_5 = self.ob_tree.tree_after((In('coin'),) * 2)
 
         assert q_2 is not None
         assert q_3 is not None
@@ -703,22 +727,22 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
     def test_stability_rule(self):
         self._init_with(unstable_sul())
 
-        a_b_q_trace = [In('a'), In('b'), QUIESCENCE]
-        b_q_a_q_trace = [In('b'), QUIESCENCE, In('a'), QUIESCENCE]
-        b_a_x_trace = [In('b'), In('a'), Out('x')]
-        b_a_q_trace = [In('b'), In('a'), QUIESCENCE]
+        a_b_q_trace = (In('a'), In('b'), QUIESCENCE)
+        b_q_a_q_trace = (In('b'), QUIESCENCE, In('a'), QUIESCENCE)
+        b_a_x_trace = (In('b'), In('a'), Out('x'))
+        b_a_q_trace = (In('b'), In('a'), QUIESCENCE)
         
         self.ob_tree.insert_observation(a_b_q_trace)
         self.ob_tree.insert_observation(b_q_a_q_trace)
         self.ob_tree.insert_observation(b_a_x_trace)
         self.ob_tree.insert_observation(b_a_q_trace)
 
-        q_a = self.ob_tree.tree_after([In('a')])
-        q_ab = self.ob_tree.tree_after([In('a'), In('b')])
+        q_a = self.ob_tree.tree_after((In('a'),))
+        q_ab = self.ob_tree.tree_after((In('a'), In('b')))
         r = self.ob_tree.tree_after(a_b_q_trace)
-        q_b = self.ob_tree.tree_after([In('b')])
-        r_prime = self.ob_tree.tree_after([In('b'), QUIESCENCE])
-        r_prime_a = self.ob_tree.tree_after([In('b'), QUIESCENCE, In('a')])
+        q_b = self.ob_tree.tree_after((In('b'),))
+        r_prime = self.ob_tree.tree_after((In('b'), QUIESCENCE))
+        r_prime_a = self.ob_tree.tree_after((In('b'), QUIESCENCE, In('a')))
 
         assert q_a is not None
         assert q_ab is not None
@@ -727,15 +751,15 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
         assert r_prime is not None
         assert r_prime_a is not None
 
-        self.ob_tree.insert_observation([QUIESCENCE, In('b'), QUIESCENCE])
-        self.ob_tree.insert_observation([In('a'), Out('x')])
-        self.ob_tree.insert_observation([In('a'), QUIESCENCE, In('b'), QUIESCENCE])
-        self.ob_tree.insert_observation([In('a'), In('b'), Out('x')])
-        self.ob_tree.insert_observation(a_b_q_trace + [In('b'), Out('x')])
-        self.ob_tree.insert_observation([In('b'), QUIESCENCE, In('b'), Out('x')])
+        self.ob_tree.insert_observation((QUIESCENCE, In('b'), QUIESCENCE))
+        self.ob_tree.insert_observation((In('a'), Out('x')))
+        self.ob_tree.insert_observation((In('a'), QUIESCENCE, In('b'), QUIESCENCE))
+        self.ob_tree.insert_observation((In('a'), In('b'), Out('x')))
+        self.ob_tree.insert_observation(a_b_q_trace + (In('b'), Out('x')))
+        self.ob_tree.insert_observation((In('b'), QUIESCENCE, In('b'), Out('x')))
 
-        q_0_q_b = self.ob_tree.tree_after([QUIESCENCE, In('b')])
-        q_a_q_b = self.ob_tree.tree_after([In('a'), QUIESCENCE, In('b')])
+        q_0_q_b = self.ob_tree.tree_after((QUIESCENCE, In('b')))
+        q_a_q_b = self.ob_tree.tree_after((In('a'), QUIESCENCE, In('b')))
 
         assert q_0_q_b is not None
         assert q_a_q_b is not None
@@ -749,11 +773,11 @@ class LtsObservationTreeBuildingRules(unittest.TestCase):
             self.assertTrue(p.is_apart_from(p_prime))
 
         self.assertEqual(self.ob_tree.find_identifier(r), q_b)
-        self.assertEqual(q_b.get_witness(r_prime), [In('a'), Out('x')])
+        self.assertEqual(q_b.get_witness(r_prime), (In('a'), Out('x')))
 
         self.assertTrue(self.ob_tree.stablility_rule())
 
-        r_a = self.ob_tree.tree_after(a_b_q_trace + [In('a')])
+        r_a = self.ob_tree.tree_after(a_b_q_trace + (In('a'),))
 
         assert r_a is not None
 
@@ -776,27 +800,27 @@ class LtsObservationTreeHypothesisRules(unittest.TestCase):
             self.root = self.ob_tree.root
 
     def _build_normal_coffee_machine_tree(self):
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.root.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), Out('coffee'), QUIESCENCE])
-        q_2 = self.ob_tree.tree_after([In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), QUIESCENCE))
+        q_2 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
         assert q_2 is not None
         q_2.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), In('coin'), Out('coffee')))
         self.ob_tree.promotion_rule()
         self.assertTrue(len(self.ob_tree.basis) == 2)
 
     def _build_full_coffee_tea_machine(self):
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.root.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), Out('coffee'), QUIESCENCE])
-        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
-        q_2 = self.ob_tree.tree_after([In('coin')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), QUIESCENCE))
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))
+        q_2 = self.ob_tree.tree_after((In('coin'),))
         assert q_2 is not None
         q_2.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), In('coin'), Out('coffee')))
         self.ob_tree.promotion_rule()
         self.assertTrue(len(self.ob_tree.basis) == 2)
         
@@ -811,7 +835,7 @@ class LtsObservationTreeHypothesisRules(unittest.TestCase):
 
         self.ob_tree.equivalence_checking_rule(self.ob_tree.build_hypothesis())
 
-        q_8 = self.ob_tree.tree_after([In('coin'), Out('tea')])
+        q_8 = self.ob_tree.tree_after((In('coin'), Out('tea')))
 
         assert q_8 is not None
 
@@ -822,24 +846,24 @@ class LtsObservationTreeHypothesisRules(unittest.TestCase):
 
     def test_quiescence_reducible_rule(self):
         self._init_with(unstable_quescent_reducible_coffee_sul())
-        self.ob_tree.insert_observation([QUIESCENCE, In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE, In('coin'), Out('coffee'), In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE, In('coin'), In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE, In('coin'), Out('coffee'), QUIESCENCE])
-        self.ob_tree.insert_observation([QUIESCENCE, In('coin'), Out('coffee'), In('coin'), Out('tea')])
+        self.ob_tree.insert_observation((QUIESCENCE, In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE, In('coin'), Out('coffee'), In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE, In('coin'), In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE, In('coin'), Out('coffee'), QUIESCENCE))
+        self.ob_tree.insert_observation((QUIESCENCE, In('coin'), Out('coffee'), In('coin'), Out('tea')))
 
-        self.ob_tree.insert_observation([In('coin'), Out('tea')])
-        self.ob_tree.insert_observation([In('coin'), Out('tea'), In('coin'), Out('tea')])
-        self.ob_tree.insert_observation([In('coin'), In('coin'), Out('tea')])
-        self.ob_tree.insert_observation([In('coin'), Out('tea'), QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((In('coin'), In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))
 
         complete_traces = [
             [],
-            [QUIESCENCE],
-            [QUIESCENCE, In('coin')],
-            [QUIESCENCE, In('coin'), In('coin')],
-            [QUIESCENCE, In('coin'), Out('coffee')],
-            [In('coin'), Out('tea')],
+            (QUIESCENCE,),
+            (QUIESCENCE, In('coin')),
+            (QUIESCENCE, In('coin'), In('coin')),
+            (QUIESCENCE, In('coin'), Out('coffee')),
+            (In('coin'), Out('tea')),
         ]
         for trace in complete_traces:
             node = self.ob_tree.tree_after(trace)
@@ -850,28 +874,28 @@ class LtsObservationTreeHypothesisRules(unittest.TestCase):
         self.ob_tree.promotion_rule()
         self.assertEqual(len(self.ob_tree.basis), 4)
 
-        self.assertIsNone(self.ob_tree.tree_after([In('coin'), Out('coffee')]))
+        self.assertIsNone(self.ob_tree.tree_after((In('coin'), Out('coffee'))))
 
         b = self.ob_tree.quiescence_reducibility_rule(self.ob_tree.build_hypothesis())
 
         self.assertTrue(b)
-        self.assertIsNotNone(self.ob_tree.tree_after([In('coin'), Out('coffee')]))
+        self.assertIsNotNone(self.ob_tree.tree_after((In('coin'), Out('coffee'))))
 
     def test_conflict_processing_rule(self):
         self._init_with(coffee_machine_deep_counter_example())
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.root.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
         self.ob_tree.promotion_rule()
         self.ob_tree.input_extension_rule()
         self.ob_tree.output_extension_rule()
         self.ob_tree.identification_rule()
 
-        self.ob_tree.insert_observation([In('coin'), Out('coffee'), In('coin'), Out('coffee'), In('coin'), In('coin'), Out('tea')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), In('coin'), Out('coffee'), In('coin'), In('coin'), Out('tea')))
         self.ob_tree.identification_rule()
         self.ob_tree.conflict_processing_rule(self.ob_tree.build_hypothesis())
 
-        q_8 = self.ob_tree.tree_after([In('coin'), In('coin')])
+        q_8 = self.ob_tree.tree_after((In('coin'), In('coin')))
         assert q_8 is not None
 
         self.assertTrue(q_8.is_complete)
@@ -893,7 +917,7 @@ class LtsObservationTreeBuildHypothesis(unittest.TestCase):
         self.assertRaisesRegex(AssertionError, r"Not all basis states are input-enabled: .+ is not enabled in .+", self.ob_tree.build_hypothesis)
 
     def test_partial_hypothesis_leaves_out_missing_inputs(self):
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.root.mark_complete()
 
         self.assertRaises(AssertionError, self.ob_tree.build_hypothesis)
@@ -904,9 +928,9 @@ class LtsObservationTreeBuildHypothesis(unittest.TestCase):
         self.assertNotIn(In('coin'), hypothesis.initial_state.transitions)
 
     def test_assumption_all_frontier_states_are_identifier(self):
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([In('coin'), In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.root.mark_complete()
         self.ob_tree.promotion_rule()
 
@@ -915,14 +939,14 @@ class LtsObservationTreeBuildHypothesis(unittest.TestCase):
         self.assertRaisesRegex(AssertionError, r"Frontier node .+ is not identified with a unique basis node", self.ob_tree.build_hypothesis)
 
     def test_build_normal_coffee_machine_hypothesis(self):
-        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
-        self.ob_tree.insert_observation([QUIESCENCE])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
         self.root.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), Out('coffee'), QUIESCENCE])
-        q_2 = self.ob_tree.tree_after([In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), QUIESCENCE))
+        q_2 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
         assert q_2 is not None
         q_2.mark_complete()
-        self.ob_tree.insert_observation([In('coin'), In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation((In('coin'), In('coin'), Out('coffee')))
 
         self.ob_tree.promotion_rule()
 
@@ -932,13 +956,13 @@ class LtsObservationTreeBuildHypothesis(unittest.TestCase):
 
         self.assertTrue(len(h.states) == 2)
 
-        q = h.suspension_automaton_after(h.initial_state, [QUIESCENCE])
+        q = h.suspension_automaton_after(h.initial_state, (QUIESCENCE,))
         self.assertEqual(h.initial_state, q)
 
-        r = h.suspension_automaton_after(h.initial_state, [In('coin')])
+        r = h.suspension_automaton_after(h.initial_state, (In('coin'),))
         assert r is not None
 
-        self.assertEqual(h.initial_state, h.suspension_automaton_after(h.initial_state, [In('coin'), Out('coffee')]))
+        self.assertEqual(h.initial_state, h.suspension_automaton_after(h.initial_state, (In('coin'), Out('coffee'))))
 
  
 

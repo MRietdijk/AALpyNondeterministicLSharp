@@ -50,13 +50,13 @@ class LtsQuiescenceTests(unittest.TestCase):
         model = coffee_machine()
         s0, s1 = model.states[0], model.states[1]
         self.assertEqual(model.out({s0}), {QUIESCENCE})
-        self.assertEqual(model.state_after(s0, [QUIESCENCE]), {s0})
-        self.assertEqual(model.state_after(s1, [QUIESCENCE]), set())
+        self.assertEqual(model.state_after(s0, (QUIESCENCE,)), {s0})
+        self.assertEqual(model.state_after(s1, (QUIESCENCE,)), set())
 
     def test_explicit_quiescence_in_suspension_automaton(self):
         sa = coffee_machine_sa_wrong_quiescence()
         q1, q2 = sa.states[1], sa.states[2]
-        self.assertEqual(sa.state_after(q2, [QUIESCENCE]), {q1})
+        self.assertEqual(sa.state_after(q2, (QUIESCENCE,)), {q1})
         self.assertIn(QUIESCENCE, sa.out({q2}))
         self.assertNotIn(QUIESCENCE, sa.out({q1}))
 
@@ -79,11 +79,11 @@ class PerfectKnowledgeLtsOracleTests(unittest.TestCase):
         self.assertIsNone(make_oracle().find_cex(coffee_machine_sa()))
 
     def test_missing_output(self):
-        self.assertEqual(make_oracle().find_cex(coffee_machine_sa_without_tea()), [In('coin'), Out('tea')])
+        self.assertEqual(make_oracle().find_cex(coffee_machine_sa_without_tea()), (In('coin'), Out('tea')))
 
     def test_wrong_quiescence_target(self):
         self.assertIn(make_oracle().find_cex(coffee_machine_sa_wrong_quiescence()),
-                         [[In('coin'), Out('tea'), QUIESCENCE, Out('coffee')], [In('coin'), Out('tea'), QUIESCENCE, Out('tea')]])
+                         [(In('coin'), Out('tea'), QUIESCENCE, Out('coffee')), (In('coin'), Out('tea'), QUIESCENCE, Out('tea'))])
 
 
 if __name__ == '__main__':

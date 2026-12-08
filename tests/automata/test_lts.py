@@ -25,19 +25,19 @@ class LtsTauTests(unittest.TestCase):
     def test_state_with_only_tau_is_not_quiescent(self):
         self.assertFalse(self.s0.is_quiescent())
         self.assertTrue(self.s2.is_quiescent())
-        self.assertEqual(self.lts.state_after(self.s0, [QUIESCENCE]), {self.s2})
+        self.assertEqual(self.lts.state_after(self.s0, (QUIESCENCE,)), {self.s2})
 
     def test_after_empty_trace_is_tau_closed(self):
-        self.assertEqual(self.lts.state_after(self.s0, []), {self.s0, self.s1, self.s2})
+        self.assertEqual(self.lts.state_after(self.s0, ()), {self.s0, self.s1, self.s2})
 
     def test_after_takes_tau_after_label(self):
-        self.assertEqual(self.lts.state_after(self.s1, [Out('x')]), {self.s0, self.s1, self.s2})
+        self.assertEqual(self.lts.state_after(self.s1, (Out('x'),)), {self.s0, self.s1, self.s2})
 
     def test_out_sees_through_tau(self):
         self.assertEqual(self.lts.out({self.s0}), {Out('x'), QUIESCENCE})
 
     def test_inputs_are_weakly_enabled(self):
-        self.assertEqual(self.lts.state_after(self.s0, [In('a')]), {self.s1, self.s2})
+        self.assertEqual(self.lts.state_after(self.s0, (In('a'),)), {self.s1, self.s2})
         self.assertTrue(self.lts.is_input_complete())
 
     def test_step_never_returns_tau(self):

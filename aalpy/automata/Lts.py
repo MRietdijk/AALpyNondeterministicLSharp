@@ -58,7 +58,7 @@ TAU_SYMBOL = "τ"
 
 # An observable label is either an input In(sym) or an output Out(sym). Traces only contain observable labels.
 Label: TypeAlias = In[InputType] | Out[OutputType]
-Trace: TypeAlias = list[Label]
+Trace: TypeAlias = tuple[Label, ...]
 
 # A transition label is an observable label or the internal label TAU.
 TransitionLabel: TypeAlias = Label | Tau

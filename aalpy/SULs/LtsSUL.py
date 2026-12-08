@@ -66,14 +66,14 @@ class LtsCompleteSUL(SUL):
         """
         super().__init__()
         self.lts: Lts = lts
-        self.current_states = self.lts.state_after(self.lts.initial_state, [])
+        self.current_states = self.lts.state_after(self.lts.initial_state, ())
 
     def pre(self) -> None:
         """
         Resets the current states of the wrapped LTS to its initial state.
         """
         self.lts.reset_to_initial()
-        self.current_states = self.lts.state_after(self.lts.initial_state, [])
+        self.current_states = self.lts.state_after(self.lts.initial_state, ())
 
     def post(self) -> None:
         """
@@ -89,7 +89,7 @@ class LtsCompleteSUL(SUL):
         :raises ValueError: If the label is not enabled in the current states.
         """
         self.num_steps += 1
-        states = self.lts.after_states(self.current_states, [letter])
+        states = self.lts.after_states(self.current_states, (letter,))
         if not states:
             raise ValueError(f"{letter} is not enabled after the executed trace")
         self.current_states = states

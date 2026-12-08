@@ -2,9 +2,10 @@
 from collections import deque
 from itertools import combinations
 from random import choice
+from collections import defaultdict
 
 from aalpy.automata import LtsState, SuspensionAutomaton, In, Out, QUIESCENCE
-from aalpy.automata.Lts import Label, Trace
+from aalpy.automata.Lts import Label, Tau, Trace
 from aalpy.base import Oracle
 from aalpy.SULs import LtsCompleteSUL
 
@@ -42,7 +43,7 @@ class LtsNode:
         self.is_complete:bool = is_complete
         self.is_stable = is_stable
         self.node_out_steps = 0
-        self.witness_list: dict[LtsNode, Trace] = {}
+        self.witness_list: dict[LtsNode, set[Trace]] = defaultdict(set)
 
     def extend_and_get(self, label: Label) -> 'LtsNode':
         """
@@ -120,29 +121,24 @@ class LtsNode:
 
     def get_witness(self, node: 'LtsNode') -> Trace | None:
         """
-        Returns the apartness witness between 'self' and the parameter 'node'. If a witness is already cached. That one is
-        returned, otherwise it is computed. If no witness exists (i.e. the nodes are not apart), None is returned.
+        Returns the apartness witness between 'self' and the parameter 'node'.
+        If no witness exists (i.e. the nodes are not apart), None is returned.
 
         :param LtsNode node: The other node which will be checked against self for a apartness witness.
         :return Trace | None: The apartness witness between 'self' and 'node', or None if 'self' and 'node' are not apart.
         """
-        cached_witness = self.witness_list.get(node)
-        if cached_witness:
-            return cached_witness
 
         if node.is_complete and not self.outputs() <= node.outputs():
             witnesses = self.outputs() - node.outputs()
-            witness: Trace = [choice(list(witnesses))]
-            self.witness_list[node] = witness
-            node.witness_list[self] = witness
-            return witness
+            self.witness_list[node] |= {(w,) for w in witnesses}
+            node.witness_list[self] |= {(w,) for w in witnesses}
+            return (choice(list(witnesses)),)
 
         if self.is_complete and not node.outputs() <= self.outputs():
             witnesses = node.outputs() - self.outputs()
-            witness: Trace = [choice(list(witnesses))]
-            self.witness_list[node] = witness
-            node.witness_list[self] = witness
-            return witness
+            self.witness_list[node] |= {(w,) for w in witnesses}
+            node.witness_list[self] |= {(w,) for w in witnesses}
+            return (choice(list(witnesses)),)
 
         common_extensions = set(self.successors.keys()) & set(node.successors.keys())
 
@@ -156,9 +152,9 @@ class LtsNode:
             partial_witness = child_node_1.get_witness(child_node_2)
 
             if partial_witness != None:
-                partial_witness.insert(0, extension)
-                self.witness_list[node] = partial_witness
-                node.witness_list[self] = partial_witness
+                partial_witness = (extension,) + partial_witness
+                self.witness_list[node].add(partial_witness)
+                node.witness_list[self].add(partial_witness)
                 return partial_witness
 
         return None
@@ -185,7 +181,7 @@ class LtsNode:
         return 1 + self.parent.nr_of_predecessors()
 
     def reset_witness_list(self):
-        self.witness_list = {}
+        self.witness_list = defaultdict(set)
         successors = self.successors.values()
         if self.is_stable:
             successors = [s for s in successors if s is not self]
@@ -295,12 +291,12 @@ class LtsObservationTree:
 
         return current_node
 
-    def get_access_sequence(self, to_node: LtsNode) -> list[Label]:
+    def get_access_sequence(self, to_node: LtsNode) -> Trace:
         """
         Returns the trace which points to the given node.
 
         :param LtsNode to_node: The node to get the access sequence from.
-        :return list[label]: The trace in the tree to the node.
+        :return Trace: The trace in the tree to the node.
         """
         access_sequence = []
         current_node = to_node
@@ -311,8 +307,7 @@ class LtsObservationTree:
             access_sequence.append(current_node.incomming_transition_label)
             current_node = current_node.parent
 
-        access_sequence.reverse()
-        return access_sequence
+        return tuple(reversed(access_sequence))
 
     def get_frontier(self) -> set[LtsNode]:
         """
@@ -697,7 +692,7 @@ class LtsObservationTree:
             prefix.append(label)
             current_node = current_node.get_successor(label)
 
-        return prefix
+        return tuple(prefix)
 
     def conflict_processing_rule(self, hypothesis: SuspensionAutomaton) -> bool:
         """
@@ -763,18 +758,20 @@ class LtsObservationTree:
         :return Trace | None:   Either returns a trace in the symmetrical difference between traces(q) and traces(q'),
                                 or no trace if there is no difference.
         """
-        queue = deque([(q_prime, q, [])])
+        queue: deque[tuple[LtsState, LtsState, Trace]] = deque([(q_prime, q, ())])
         visited = {(q_prime, q)}
 
         while queue:
             p_prime, p, trace = queue.popleft()
             for label, targets in p_prime.transitions.items():
+                if isinstance(label, Tau):
+                    continue
                 if label not in p.transitions:
-                    return trace + [label]
+                    return trace + (label,)
                 pair = (targets[0], p.transitions[label][0])
                 if pair not in visited:
                     visited.add(pair)
-                    queue.append((*pair, trace + [label]))
+                    queue.append((*pair, trace + (label,)))
 
         return None
 
@@ -801,7 +798,7 @@ class LtsObservationTree:
             if QUIESCENCE not in q.outputs():
                 continue
 
-            r = hypothesis.suspension_automaton_after(q, [QUIESCENCE])
+            r = hypothesis.suspension_automaton_after(q, (QUIESCENCE,))
 
             if r is None:
                 continue
@@ -861,4 +858,7 @@ class LtsObservationTree:
             result |= node.outputs()
 
         return result
+
+    def is_in_frontier(self, node: LtsNode) -> bool:
+        return (node not in self.basis) and (node.parent in self.basis)
 

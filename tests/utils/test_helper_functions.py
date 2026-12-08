@@ -639,7 +639,7 @@ class TestMealyMachineToLts(unittest.TestCase):
         mealy = load_automaton_from_file(DOT_MODELS_DIR / "coffee_mealy.dot", "mealy")
 
         lts = mealy_machine_to_lts(mealy)
-        q_1 = lts.state_after(lts.initial_state, [In("coin")])
+        q_1 = lts.state_after(lts.initial_state, (In("coin"),))
         q_1 = q_1.pop()
         assert q_1 is not None
 

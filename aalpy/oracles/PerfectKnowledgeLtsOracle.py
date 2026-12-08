@@ -22,10 +22,10 @@ class PerfectKnowledgeLtsOracle(Oracle):
         model = self.model_under_learning
         self.num_queries += 1
 
-        start = (frozenset(hypothesis.state_after(hypothesis.initial_state, [])),
-                 frozenset(model.state_after(model.initial_state, [])))
+        start = (frozenset(hypothesis.state_after(hypothesis.initial_state, ())),
+                 frozenset(model.state_after(model.initial_state, ())))
         visited = {start}
-        queue: deque[tuple[frozenset, frozenset, Trace]] = deque([(start[0], start[1], [])])
+        queue: deque[tuple[frozenset, frozenset, Trace]] = deque([(start[0], start[1], ())])
 
         while queue:
             hyp_states, model_states, trace = queue.popleft()
@@ -34,19 +34,19 @@ class PerfectKnowledgeLtsOracle(Oracle):
             hyp_outputs = hypothesis.out(set(hyp_states))
             model_outputs = model.out(set(model_states))
             if hyp_outputs != model_outputs:
-                return trace + [(hyp_outputs ^ model_outputs).pop()]
+                return trace + ((hyp_outputs ^ model_outputs).pop(),)
 
             hyp_inputs = set(hypothesis.get_input_alphabet())
             model_inputs = set(model.get_input_alphabet())
             if hyp_inputs != model_inputs:
-                return trace + [(hyp_inputs ^ model_inputs).pop()]
+                return trace + ((hyp_inputs ^ model_inputs).pop(),)
 
             for label in hyp_inputs | hyp_outputs:
-                successors = (frozenset(hypothesis.after_states(set(hyp_states), [label])),
-                              frozenset(model.after_states(set(model_states), [label])))
+                successors = (frozenset(hypothesis.after_states(set(hyp_states), (label,))),
+                              frozenset(model.after_states(set(model_states), (label,))))
                 if successors not in visited:
                     visited.add(successors)
-                    queue.append((successors[0], successors[1], trace + [label]))
+                    queue.append((successors[0], successors[1], trace + (label,)))
 
         return None
         
