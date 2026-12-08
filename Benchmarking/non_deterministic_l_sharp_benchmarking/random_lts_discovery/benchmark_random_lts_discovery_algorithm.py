@@ -5,7 +5,7 @@ import numpy as np
 from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import RandomLtsDiscovery
 from aalpy.automata import Lts
 from aalpy.SULs import LtsRandomSUL
-from aalpy.utils import load_automaton_from_file
+from aalpy.utils import load_automaton_from_file, mealy_machine_to_lts
 from aalpy.utils.BenchmarkLtsModels import *
 from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import (
     RUN_TIME_NAME, 
@@ -24,7 +24,10 @@ from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import (
     NR_OF_STEPS
 )
 
-DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
+
+DOT_MODELS_DIR = Path(__file__).resolve().parents[3] / 'DotModels'
+DOT_MODELS_DIR_BLUETOOTH = DOT_MODELS_DIR / 'Bluetooth'
+DOT_MODELS_DIR_LTS = DOT_MODELS_DIR / 'lts'
 
 
 def print_statistics(title: str, statistics: dict[str, list[float]]) -> None:
@@ -112,6 +115,7 @@ BENCHMARK_MODELS = {
     'tcp': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', 'lts'),
     'le_3_center': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Center.dot', 'lts'),
     'le_3_side': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Side.dot', 'lts'),
+    'CYW43455': lambda: mealy_machine_to_lts(load_automaton_from_file(DOT_MODELS_DIR_BLUETOOTH / 'CYW43455.dot', 'mealy'))
 }
 
 if __name__ == "__main__":
