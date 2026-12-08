@@ -165,6 +165,11 @@ class LtsNode:
     def nr_of_node_out_steps(self):
         return self.node_out_steps
 
+    def nr_of_predecessors(self):
+        if not self.parent:
+            return 0
+        return 1 + self.parent.nr_of_predecessors()
+
     def __repr__(self):
         """
         The representation string for a node.
@@ -822,3 +827,12 @@ class LtsObservationTree:
     def reset_basis(self):
         """Resets the basis to only include the tree root."""
         self.basis = {self.root}
+
+    def out(self, nodes: set[LtsNode]) -> set[Out]:
+        result = set()
+
+        for node in nodes:
+            result |= node.outputs()
+
+        return result
+

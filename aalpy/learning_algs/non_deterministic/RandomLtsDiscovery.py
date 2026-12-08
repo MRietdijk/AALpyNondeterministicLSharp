@@ -3,6 +3,8 @@ from enum import Enum
 from random import choice
 from time import perf_counter
 from pathlib import Path
+import numpy as np
+from time import sleep
 
 
 from aalpy.utils import load_automaton_from_file
@@ -11,6 +13,7 @@ from aalpy.oracles import PerfectKnowledgeLtsOracle
 from aalpy.SULs import LtsRandomSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.utils import save_automaton_to_file
+from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots
 
 DECISION_INPUT_NAME             = "input_decisions"
 DECISION_OUTPUT_NAME            = "output_decisions"
@@ -32,6 +35,7 @@ class Decision(Enum):
     DO_OUTPUT = 1
     DO_INPUT = 2
     RESET = 3
+    DO_PROMOTION = 4
 
 class RandomLtsDiscovery():
     """
@@ -72,9 +76,9 @@ class RandomLtsDiscovery():
         return self.statistics
 
 
-    def do_random_action(self, current_node: LtsNode, decisions: list[Decision]) -> tuple[LtsNode, str]:
+    def do_action(self, current_node: LtsNode, decision: Decision) -> tuple[LtsNode, str]:
         """
-        Chooses an action:
+        Gets an action:
         - DO_INPUT: Does one input from the current state
         - DO_OUTPUT: Requests one output from the current state
         - RESET: Resets the sul to the initial state.
@@ -82,12 +86,12 @@ class RandomLtsDiscovery():
         Adds the result to the tree, and returns the next node.
 
         :param LtsNode current_node: The current to do the action from.
-        :param list[Decision] decisions: The list of decisions that may be chosen to do.
+        :param Decision decision: The decision made.
         :return tuple[LtsNode, str]: The next node for the next decision, and a short description of the action taken.
         """
-        current_decision = choice(decisions)
         
-        match current_decision:
+        
+        match decision:
             case Decision.DO_INPUT:
                 self.statistics[DECISION_INPUT_NAME] += 1
                 chosen_input = choice(self.alphabet)
@@ -110,6 +114,9 @@ class RandomLtsDiscovery():
                 self.statistics[DECISION_RESET_NAME] += 1
                 self.sul.pre()
                 return self.observation_tree.root, "RESET"
+            case Decision.DO_PROMOTION:
+                self.observation_tree.promotion_rule()
+                return current_node, "PROMOTION"
             case _:
                 raise ValueError("Decision not implemented.")      
 
@@ -156,10 +163,77 @@ class RandomLtsDiscovery():
             return False
         return self.oracle.find_cex(hypothesis) is None
 
+    def mean_depth_of_frontier(self) -> int:
+        frontier = self.observation_tree.get_frontier()
+
+        if not frontier:
+            return 1
+        
+        depths = []
+
+        for node in frontier:
+            depths.append(node.nr_of_predecessors())
+
+        return int(np.max(depths))
+
+    def softmax_decisions(self, x: dict[Decision, float]) -> dict[Decision, float]:
+        keys = list(x.keys())
+        values = np.array(list(x.values()), dtype=float)
+        e = np.exp(values - values.max())
+        probs = e / e.sum()
+        return dict(zip(keys, probs.tolist()))
+
+    def calculate_current_policy_action(self, current_node: LtsNode) -> Decision:
+        """
+        Calculates the local best policy action to do with current information
+
+        :return list[Decision]: Current best actions to take.
+        """
+        DEPTH_AFTER_FRONTIER = 1
+        
+        
+        decisions = {
+            Decision.DO_INPUT: 1.,
+            Decision.DO_OUTPUT: 1.,
+            Decision.DO_PROMOTION: 1.,
+            Decision.RESET: 1.,
+        }
+
+
+        weight_resetting = current_node.nr_of_predecessors() / (self.mean_depth_of_frontier() + DEPTH_AFTER_FRONTIER)
+
+        decisions[Decision.RESET] = weight_resetting
+
+        decisions = self.softmax_decisions(decisions)
+        
+        return np.random.choice(list(decisions.keys()), p=list(decisions.values()))
+
+    def print_statistics(self) -> None:
+        """Pretty-print the statistics dict as an aligned table."""
+
+        def fmt(name, value):
+            if name == RUN_TIME_NAME:
+                return f"{value:,.3f} s"
+            # Counts are stored as floats; show them as ints when they're whole numbers
+            if float(value).is_integer():
+                return f"{int(value):,}"
+            return f"{value:,.2f}"
+
+        rows = [(str(k), fmt(k, v)) for k, v in self.statistics.items()]
+        key_w = max(len(k) for k, _ in rows)
+        val_w = max(len(v) for _, v in rows)
+        width = key_w + val_w + 3
+
+        print(f"┌{'─' * (width + 2)}┐")
+        print(f"│ {"Random Lts Discovery".center(width)} │")
+        print(f"├{'─' * (width + 2)}┤")
+        for k, v in rows:
+            print(f"│ {k.ljust(key_w)} : {v.rjust(val_w)} │")
+        print(f"└{'─' * (width + 2)}┘")
 
 
     def run(self, state_visits_before_completion: int, visualize: bool = False, redraw_interval: float = 0.5,
-            max_steps: int | None = None, depth_below_frontier: int = 2, max_tree_nodes: int = 40) -> SuspensionAutomaton:
+            max_steps: int | None = None, depth_below_frontier: int = 2, max_tree_nodes: int = 40, print_statistics: bool = False) -> SuspensionAutomaton:
         """
         The overall loop of the random lts discovery algorithm. The loop runs until 'q' is pressed or max_steps actions
         have been done.
@@ -169,7 +243,6 @@ class RandomLtsDiscovery():
         In that mode the basis is promoted before each redraw, so the basis grows during the run.
 
         :param int state_visits_before_completion: The number of visits a state needs to have before it is called complete.
-        :param bool print_statistics: Whether to print the statistics at the end.
         :param bool visualize: Whether to show the live view of the tree and the hypothesis.
         :param float redraw_interval: The minimal number of seconds between two redraws.
         :param int | None max_steps: The maximal number of actions, or None to run until stopped.
@@ -179,7 +252,6 @@ class RandomLtsDiscovery():
         """
         start = perf_counter()
         paused_time = 0.0
-        decisions = list(Decision)
         current_node = self.observation_tree.root
         step = 0
         action = "-"
@@ -199,8 +271,8 @@ class RandomLtsDiscovery():
 
         # The actual overall loop of the algorithm
         while not stop_requested() and (max_steps is None or step < max_steps):
-            self.observation_tree.promotion_rule()
-            current_node, action = self.do_random_action(current_node, decisions)
+            decision = self.calculate_current_policy_action(current_node)
+            current_node, action = self.do_action(current_node, decision)
 
             if current_node.nr_of_node_out_steps() == state_visits_before_completion:
                 current_node.mark_complete()
@@ -226,7 +298,7 @@ class RandomLtsDiscovery():
         if view is not None:
             hypothesis = self._draw(view, step, action, current_node, depth_below_frontier)
         else:
-            hypothesis = self.observation_tree.build_hypothesis(random_frontier_merges=True)
+            hypothesis = self.observation_tree.build_hypothesis(random_frontier_merges=True, allow_partial=True)
         end = perf_counter()
 
         # Gathering statistics
@@ -234,8 +306,13 @@ class RandomLtsDiscovery():
         self.statistics[RUN_TIME_NAME] = round(end - start - paused_time, 2)
         self.statistics[NR_OF_TREE_STATES_NAME] = self.observation_tree.get_nr_of_states()
 
+        # Printing statistics, if requested
+        if print_statistics:
+            self.print_statistics()
+
         if view is not None:
             view.close()
+
 
         return hypothesis
 
@@ -243,9 +320,11 @@ class RandomLtsDiscovery():
 if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
-    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
+    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    # lts = volpato_tretmans_2_iots()
     sul = LtsRandomSUL(lts)
 
     learning_alg = RandomLtsDiscovery(lts.get_input_alphabet(), sul, lts)
 
-    learning_alg.run(3000, visualize=True)
+    learning_alg.run(200, visualize=True, print_statistics=True)
