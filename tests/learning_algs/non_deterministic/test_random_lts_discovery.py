@@ -12,7 +12,7 @@ class TestRandomLtsDisovery(unittest.TestCase):
     def initialise_learn_algorithm(self, iots: Lts):
         sul = LtsRandomSUL(iots)
 
-        self.learn_algorithm = RandomLtsDiscovery(iots.get_input_alphabet(), sul, iots)
+        self.learn_algorithm = RandomLtsDiscovery(iots.get_input_alphabet(), sul, iots, 200)
 
     def setUp(self) -> None:
         self.initialise_learn_algorithm(coffee_machine())

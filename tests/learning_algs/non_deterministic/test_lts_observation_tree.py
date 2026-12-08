@@ -373,18 +373,19 @@ class LtsObservationTreeTest(unittest.TestCase):
         quiescent_node = self.ob_tree.tree_after((In('coin'), Out('tea'), QUIESCENCE))
         assert tea_node is not None and quiescent_node is not None
 
+        coin_node.add_node_out_step()
         dot = self.ob_tree.to_dot(highlight={coin_node})
 
         root, coin, tea, quiescent = (f"t_{node.id}" for node in (self.root, coin_node, tea_node, quiescent_node))
 
         self.assertTrue(dot.startswith("digraph ObservationTree {"))
-        self.assertIn(f'{root} [label="{root} ✓", style="bold"];', dot)
-        self.assertIn(f'{coin} [label="{coin}", fillcolor="lightblue", style="dashed,filled"];', dot)
-        self.assertIn(f'{tea} [label="{tea}"];', dot)
+        self.assertIn(f'{root} [label="{root} ✓\\nout: 0", style="bold"];', dot)
+        self.assertIn(f'{coin} [label="{coin}\\nout: 1", fillcolor="lightblue", style="dashed,filled"];', dot)
+        self.assertIn(f'{tea} [label="{tea}\\nout: 0"];', dot)
         self.assertIn(f'{root} -> {coin} [label="?coin"];', dot)
         self.assertIn(f'{coin} -> {tea} [label="!tea"];', dot)
         self.assertIn(f'{tea} -> {quiescent} [label="!δ"];', dot)
-        self.assertIn(f'{quiescent} [label="{quiescent} ✓"];', dot)
+        self.assertIn(f'{quiescent} [label="{quiescent} ✓\\nout: 0"];', dot)
         self.assertIn(f'{quiescent} -> {quiescent} [label="!δ"];', dot)
 
     def test_to_dot_max_depth_replaces_hidden_subtrees_by_placeholders(self):
@@ -399,7 +400,7 @@ class LtsObservationTreeTest(unittest.TestCase):
         dot = self.ob_tree.to_dot(highlight={quiescent_node}, max_depth=1)
 
         coin = f"t_{coin_node.id}"
-        self.assertIn(f'{coin} [label="{coin}", style="dashed"];', dot)
+        self.assertIn(f'{coin} [label="{coin}\\nout: 0", style="dashed"];', dot)
         self.assertNotIn(f't_{tea_node.id} [', dot)
         self.assertNotIn(f't_{quiescent_node.id}', dot)
         # The tea subtree hides the tea node and its quiescent successor, and contains the highlighted node.
@@ -407,6 +408,29 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertIn(f'p_{coffee_node.id} [label="… (1)", shape=box, color=grey, fontcolor=grey, style=dashed];', dot)
         self.assertIn(f'{coin} -> p_{tea_node.id} [label="!tea"];', dot)
         self.assertIn(f'{coin} -> p_{coffee_node.id} [label="!coffee"];', dot)
+
+    def test_to_dot_focus_groups_hidden_children_in_one_placeholder(self):
+        self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('chocolate'), QUIESCENCE))
+        coin_node = self.ob_tree.tree_after((In('coin'),))
+        tea_node = self.ob_tree.tree_after((In('coin'), Out('tea')))
+        coffee_node = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        chocolate_node = self.ob_tree.tree_after((In('coin'), Out('chocolate')))
+        assert coin_node is not None and tea_node is not None and coffee_node is not None and chocolate_node is not None
+
+        dot = self.ob_tree.to_dot(highlight={chocolate_node}, focus={coffee_node})
+
+        coin, coffee = f"t_{coin_node.id}", f"t_{coffee_node.id}"
+        # The focus node and its ancestors are drawn.
+        self.assertIn(f't_{self.root.id} -> {coin} [label="?coin"];', dot)
+        self.assertIn(f'{coin} -> {coffee} [label="!coffee"];', dot)
+        # The tea and chocolate subtrees (2 nodes each) are grouped into one placeholder that hides the highlighted node.
+        self.assertNotIn(f't_{tea_node.id}', dot)
+        self.assertNotIn(f't_{chocolate_node.id}', dot)
+        self.assertIn(f'h_{coin_node.id} [label="… (4)", shape=box, color=grey, fontcolor=grey, style="dashed,filled", fillcolor="lightblue"];', dot)
+        self.assertIn(f'{coin} -> h_{coin_node.id} [label="+2", color=grey, fontcolor=grey, style=dashed];', dot)
+        self.assertNotIn('p_', dot)
 
     def test_to_dot_without_max_depth_has_no_placeholders(self):
         self.ob_tree.insert_observation((In('coin'), Out('tea'), QUIESCENCE))

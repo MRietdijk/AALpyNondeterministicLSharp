@@ -3,6 +3,7 @@ from collections import deque
 from itertools import combinations
 from random import choice
 from collections import defaultdict
+from sys import maxsize
 
 from aalpy.automata import LtsState, SuspensionAutomaton, In, Out, QUIESCENCE
 from aalpy.automata.Lts import Label, Tau, Trace
@@ -282,7 +283,10 @@ class LtsObservationTree:
         :param Trace trace: The access sequence of a particular node to get.
         :return LtsNode | None: The resulting node after 'trace', or None if the trace is not defined in the tree.
         """
-        current_node = self.root
+        return self.state_after(self.root, trace)
+
+    def state_after(self, node: LtsNode, trace: Trace) -> LtsNode | None:
+        current_node = node
         for label in trace:
             successor_node = current_node.get_successor(label)
             if successor_node is None:
@@ -329,17 +333,24 @@ class LtsObservationTree:
         """
         return max((len(self.get_access_sequence(node)) for node in self.get_frontier()), default=0)
 
-    def to_dot(self, highlight: set[LtsNode] | None = None, max_depth: int | None = None) -> str:
+    def to_dot(self, highlight: set[LtsNode] | None = None, max_depth: int | None = None,
+               focus: set[LtsNode] | None = None) -> str:
         """
         Returns the observation tree as a Graphviz dot string. Nodes are named t_<id> after their node id,
-        complete nodes are marked with ✓, basis nodes are bold, frontier nodes dashed and highlighted nodes filled.
+        complete nodes are marked with ✓, the number of out steps of a node is shown on a second line of its label
+        as 'out: k', basis nodes are bold, frontier nodes dashed and highlighted nodes filled.
 
         If max_depth is given, nodes deeper than max_depth are not drawn. Every subtree that is cut off is replaced by
         a grey placeholder node labelled '… (n)', where n is the number of hidden nodes. A placeholder is highlighted
         when it hides a highlighted node.
 
+        If focus is given, only the focus nodes and their ancestors are drawn. All other children of a drawn node are
+        grouped into a single grey placeholder node labelled '… (n)', where n is the number of hidden nodes, with one
+        edge labelled '+k', where k is the number of hidden branches.
+
         :param set[LtsNode] highlight: The set of states to highlight as filled in the dot visualization.
         :param int | None max_depth: The maximal depth of drawn nodes, or None to draw the whole tree.
+        :param set[LtsNode] | None focus: The nodes to focus on, or None to draw every node.
         :return str: The dot script as a string.
         """
         highlight = highlight or set()
@@ -349,12 +360,27 @@ class LtsObservationTree:
         depth: dict[LtsNode, int] = {self.root: 0}
         order = [self.root]
         cut_off: list[LtsNode] = []
+
+        # The focus nodes together with their ancestors, which are the only nodes drawn in focus mode.
+        kept: set[LtsNode] | None = None
+        if focus is not None:
+            kept = set()
+            for node in focus:
+                current: LtsNode | None = node
+                while current is not None and current not in kept:
+                    kept.add(current)
+                    current = current.parent
+        hidden: dict[LtsNode, list[LtsNode]] = dict()
+
         queue = deque([self.root])
         while queue:
             node = queue.popleft()
             for label in sorted(node.successors, key=str):
                 child = node.successors[label]
                 if child in names:
+                    continue
+                if kept is not None and child not in kept:
+                    hidden.setdefault(node, []).append(child)
                     continue
                 if max_depth is not None and depth[node] >= max_depth:
                     cut_off.append(child)
@@ -367,7 +393,7 @@ class LtsObservationTree:
         # Every highlighted node together with its ancestors, so a placeholder hiding a highlighted node can be found.
         highlighted_paths: set[LtsNode] = set()
         for node in highlight:
-            current: LtsNode | None = node
+            current = node
             while current is not None and current not in highlighted_paths:
                 highlighted_paths.add(current)
                 current = current.parent
@@ -383,7 +409,7 @@ class LtsObservationTree:
                 styles.append("bold")
             elif node in frontier:
                 styles.append("dashed")
-            attributes = [f'label="{escape(label)}"']
+            attributes = [f'label="{escape(label)}\\nout: {node.nr_of_node_out_steps()}"']
             if node in highlight:
                 styles.append("filled")
                 attributes.append('fillcolor="lightblue"')
@@ -399,11 +425,28 @@ class LtsObservationTree:
                 attributes.append('style=dashed')
             lines.append(f'    p_{child.id} [{", ".join(attributes)}];')
 
+        for parent, children in hidden.items():
+            nr_hidden = sum(child.get_nr_of_successors() for child in children)
+            attributes = [f'label="… ({nr_hidden})"', 'shape=box', 'color=grey', 'fontcolor=grey']
+            if any(child in highlighted_paths for child in children):
+                attributes += ['style="dashed,filled"', 'fillcolor="lightblue"']
+            else:
+                attributes.append('style=dashed')
+            lines.append(f'    h_{parent.id} [{", ".join(attributes)}];')
+
         for node in order:
+            hidden_children = hidden.get(node, [])
             for label in sorted(node.successors, key=str):
                 child = node.successors[label]
-                target = names.get(child, f"p_{child.id}")
+                if child in names:
+                    target = names[child]
+                elif child in hidden_children:
+                    continue
+                else:
+                    target = f"p_{child.id}"
                 lines.append(f'    {names[node]} -> {target} [label="{escape(str(label))}"];')
+            if hidden_children:
+                lines.append(f'    {names[node]} -> h_{node.id} [label="+{len(hidden_children)}", color=grey, fontcolor=grey, style=dashed];')
 
         lines.append("}")
         return "\n".join(lines) + "\n"
@@ -666,6 +709,10 @@ class LtsObservationTree:
                     if (not random_frontier_merges) and (len(candidate_set) != 1):
                         raise AssertionError(f"Frontier node {successor.id} is not identified with a unique basis node")
 
+                    # A frontier node apart from all basis nodes has no state to go to until it is promoted.
+                    if not candidate_set and allow_partial:
+                        continue
+
                     successor = choice(list(candidate_set))
 
                 state.transitions[label] = [tree_node_to_state[successor]]
@@ -675,7 +722,7 @@ class LtsObservationTree:
 
         return SuspensionAutomaton(tree_node_to_state[self.root], list(tree_node_to_state.values()))
 
-    def __prefix_to_frontier(self, trace: Trace) -> Trace:
+    def prefix_to_frontier(self, trace: Trace) -> Trace:
         """
         Calculates the prefix of a trace until it has reached a frontier node.
         Returns the full trace if the trace does not reach the frontier.
@@ -729,7 +776,7 @@ class LtsObservationTree:
             if sigma is None:
                 continue
 
-            prefix = self.__prefix_to_frontier(access_r)
+            prefix = self.prefix_to_frontier(access_r)
             suffix = access_r[len(prefix):]
 
             r_prime_access = prefix + suffix[:len(suffix) // 2]

@@ -21,6 +21,7 @@ from aalpy.learning_algs.non_deterministic.RandomLtsDiscovery import (
     DECISION_OUTPUT_NAME,
     DECISION_INPUT_NAME,
     BASIS_RESET_NAME,
+    NR_OF_STEPS
 )
 
 DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
@@ -53,13 +54,14 @@ def print_statistics(title: str, statistics: dict[str, list[float]]) -> None:
 def run_benchmark(iots: Lts, runtime_s: int, visualize_process: bool = False, nr_of_experiments: int = 10) -> dict[str, list[float]]:
     overall_experiment_statistics = []
 
-    for _ in range(nr_of_experiments):
+    for i in range(nr_of_experiments):
         iots.reset_to_initial()
         sul = LtsRandomSUL(iots)
 
-        learning_algorithm = RandomLtsDiscovery(iots.get_input_alphabet(), sul, iots)
+        learning_algorithm = RandomLtsDiscovery(iots.get_input_alphabet(), sul, iots, 200)
         statistics = run_thread(learning_algorithm, visualize_process, runtime_s)
         overall_experiment_statistics.append(statistics)
+        print(f"Done with experiment {i} in {statistics[RUN_TIME_NAME]} s")
 
     return format_statistics(overall_experiment_statistics)
 
@@ -68,6 +70,7 @@ def format_statistics(statistics: list[dict[str, float]]):
         DECISION_INPUT_NAME: [],
         DECISION_OUTPUT_NAME: [],
         DECISION_RESET_NAME: [],
+        NR_OF_STEPS: [],
         NR_OF_TREE_STATES_NAME: [],
         NR_OF_HYPOTHESIS_STATES_NAME: [],
         RUN_TIME_NAME: [],
@@ -89,7 +92,7 @@ def format_statistics(statistics: list[dict[str, float]]):
 
 
 def run_thread(learning_algorithm: RandomLtsDiscovery, visualize_process: bool = False, timeout: int = 180) -> dict[str, float]:
-    thread = Thread(target=learning_algorithm.run, args=(100, visualize_process))
+    thread = Thread(target=learning_algorithm.run, args=(visualize_process,))
     thread.start()
     thread.join(timeout=timeout)
     learning_algorithm.request_stop()

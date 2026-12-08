@@ -13,12 +13,13 @@ from aalpy.oracles import PerfectKnowledgeLtsOracle
 from aalpy.SULs import LtsRandomSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.utils import save_automaton_to_file
-from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots
+from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots, non_deterministic_example
 from aalpy.automata.Lts import Trace, Out, In
 
 DECISION_INPUT_NAME             = "input_decisions"
 DECISION_OUTPUT_NAME            = "output_decisions"
 DECISION_RESET_NAME             = "reset_decisions"
+NR_OF_STEPS                     = "nr_of_steps"
 NR_OF_TREE_STATES_NAME          = "nr_of_tree_states"
 NR_OF_HYPOTHESIS_STATES_NAME    = "nr_of_hypothesis_states"
 RUN_TIME_NAME                   = "runtime_(s)"
@@ -43,7 +44,7 @@ class RandomLtsDiscovery():
     The wrapper class for the Random LTS Discovery algorithm
     """
 
-    def __init__(self, alphabet: list[In], sul: LtsRandomSUL, model_under_learning: Lts) -> None:
+    def __init__(self, alphabet: list[In], sul: LtsRandomSUL, model_under_learning: Lts, out_steps_before_complete: int) -> None:
         """
         The constructor of RandomLtsDiscovery
 
@@ -56,11 +57,13 @@ class RandomLtsDiscovery():
         self.observation_tree = LtsObservationTree(set(alphabet), sul, self.oracle)
         self.alphabet = alphabet
         self.stop_requested = False
+        self.out_steps_before_complete = out_steps_before_complete
 
         self.statistics = {
             DECISION_INPUT_NAME: .0,
             DECISION_OUTPUT_NAME: .0,
             DECISION_RESET_NAME: .0,
+            NR_OF_STEPS: .0,
             NR_OF_TREE_STATES_NAME: .0,
             NR_OF_HYPOTHESIS_STATES_NAME: .0,
             RUN_TIME_NAME: .0,
@@ -80,6 +83,8 @@ class RandomLtsDiscovery():
         self.statistics[DECISION_OUTPUT_NAME] += 1
         output = self.sul.query()
         current_node.add_node_out_step()
+        if self.out_steps_before_complete <= current_node.nr_of_node_out_steps():
+            current_node.mark_complete()
 
         # Checks if the current node is already complete, while another output is found.
         # If this is the case, the basis is not valid anymore, and we do a reset of the basis.
@@ -99,7 +104,7 @@ class RandomLtsDiscovery():
         self.statistics[DECISION_RESET_NAME] += 1
         self.sul.pre()
 
-    def do_action(self, current_node: LtsNode, decision: Decision) -> tuple[LtsNode, str]:
+    def do_action(self, current_node: LtsNode, decision: Decision, chosen_input: In | None = None) -> tuple[LtsNode, str]:
         """
         Gets an action:
         - DO_INPUT: Does one input from the current state
@@ -110,13 +115,13 @@ class RandomLtsDiscovery():
 
         :param LtsNode current_node: The current to do the action from.
         :param Decision decision: The decision made.
+        :param In | None chosen_input: The input to do for DO_INPUT, or None to pick a random one.
         :return tuple[LtsNode, str]: The next node for the next decision, and a short description of the action taken.
         """
-        
-        
         match decision:
             case Decision.DO_INPUT:
-                chosen_input = choice(self.alphabet)
+                if chosen_input is None:
+                    chosen_input = choice(self.alphabet)
                 next_node = self.do_input(current_node, chosen_input)
                 return next_node, f"INPUT {chosen_input}"
             case Decision.DO_OUTPUT:
@@ -139,29 +144,42 @@ class RandomLtsDiscovery():
         """
         return self.observation_tree.build_hypothesis(random_frontier_merges=True, allow_partial=True)
 
-    def _draw(self, view, step: int, action: str, current_node: LtsNode, depth_below_frontier: int) -> SuspensionAutomaton:
+    def _draw(self, view, step: int, action: str, current_node: LtsNode, depth_below_frontier: int,
+              pending: str = "", hypothesis: SuspensionAutomaton | None = None) -> SuspensionAutomaton:
         """
         Draws the current tree and hypothesis in the live view.
+
+        In the focused view only the basis, the frontier, the current node and its children are drawn (with their
+        ancestors); all other subtrees are collapsed. In the full view the tree is drawn up to a depth below the
+        frontier, lowered until at most view.max_tree_nodes nodes are drawn.
 
         :param LiveDiscoveryView view: The view to draw in.
         :param int step: The number of actions done so far.
         :param str action: The description of the last action.
         :param LtsNode current_node: The node the algorithm is currently at, which gets highlighted.
         :param int depth_below_frontier: The number of tree levels drawn below the deepest frontier node.
+        :param str pending: A description of the step that will be done next.
+        :param SuspensionAutomaton | None hypothesis: The hypothesis to draw, or None to build the current one.
         :return SuspensionAutomaton: The hypothesis that was drawn.
         """
-        hypothesis = self._current_hypothesis()
+        if hypothesis is None:
+            hypothesis = self._current_hypothesis()
         tree = self.observation_tree
 
-        max_depth = tree.get_frontier_depth() + depth_below_frontier
-        while max_depth > 0 and tree.get_nr_of_states(max_depth) > view.max_tree_nodes:
-            max_depth -= 1
+        if view.focus:
+            focus = set(tree.basis) | set(tree.get_frontier()) | {current_node} | set(current_node.successors.values())
+            tree_dot = tree.to_dot(highlight={current_node}, focus=focus)
+            view_description = "focused"
+        else:
+            max_depth = tree.get_frontier_depth() + depth_below_frontier
+            while max_depth > 0 and tree.get_nr_of_states(max_depth) > view.max_tree_nodes:
+                max_depth -= 1
+            tree_dot = tree.to_dot(highlight={current_node}, max_depth=max_depth)
+            view_description = f"full, to depth {max_depth}"
 
-        status = (f"step {step}  |  last action: {action}  |  tree: {tree.get_nr_of_states()} nodes "
-                  f"(drawn to depth {max_depth})  |  basis: {len(tree.basis)}  |  hypothesis: {len(hypothesis.states)} states")
-        view.draw(tree.to_dot(highlight={current_node}, max_depth=max_depth),
-                  save_automaton_to_file(hypothesis, file_type='string'),
-                  status)
+        status = (f"step {step}  |  last action: {action}  |  tree: {tree.get_nr_of_states()} nodes ({view_description})  "
+                  f"|  basis: {len(tree.basis)}  |  hypothesis: {len(hypothesis.states)} states")
+        view.draw(tree_dot, save_automaton_to_file(hypothesis, file_type='string'), status, pending)
         return hypothesis
 
     def request_stop(self):
@@ -170,22 +188,9 @@ class RandomLtsDiscovery():
     def model_is_learned(self):
         try:
             hypothesis = self.observation_tree.build_hypothesis()
+            return self.oracle.find_cex(hypothesis) is None
         except AssertionError:
             return False
-        return self.oracle.find_cex(hypothesis) is None
-
-    def mean_depth_of_frontier(self) -> int:
-        frontier = self.observation_tree.get_frontier()
-
-        if not frontier:
-            return 1
-        
-        depths = []
-
-        for node in frontier:
-            depths.append(node.nr_of_predecessors())
-
-        return int(np.max(depths))
 
     def softmax_decisions(self, x: dict[Decision, float]) -> dict[Decision, float]:
         keys = list(x.keys())
@@ -242,13 +247,16 @@ class RandomLtsDiscovery():
             Decision.RESET: 1.,
         }
 
+        decisions[Decision.RESET] = 0. if current_node in self.observation_tree.basis else 1.
 
-        weight_resetting = current_node.nr_of_predecessors() / (self.mean_depth_of_frontier() + DEPTH_AFTER_FRONTIER)
-
-        decisions[Decision.RESET] = weight_resetting
+        # frontier_distance = self.distance_to_frontier(current_node)
+        # print(f"distance to the fontier {frontier_distance}")
+        # weight_resetting = float(current_node.nr_of_predecessors()) / (float(frontier_distance) + float(DEPTH_AFTER_FRONTIER))
+        
+        # decisions[Decision.RESET] = weight_resetting
 
         decisions = self.softmax_decisions(decisions)
-        
+        # print(f"Probability of resetting {decisions[Decision.RESET]} with weight {weight_resetting}")
         return np.random.choice(list(decisions.keys()), p=list(decisions.values()))
 
     def print_statistics(self) -> None:
@@ -275,18 +283,20 @@ class RandomLtsDiscovery():
         print(f"└{'─' * (width + 2)}┘")
 
 
-    def run(self, state_visits_before_completion: int, visualize: bool = False, redraw_interval: float = 0.5,
-            max_steps: int | None = None, depth_below_frontier: int = 2, max_tree_nodes: int = 40, print_statistics: bool = False) -> SuspensionAutomaton:
+    def run(self, visualize: bool = False, redraw_interval: float = 0.5,
+            max_steps: int | None = None, depth_below_frontier: int = 2, max_tree_nodes: int = 40, print_statistics: bool = False,
+            step_by_step: bool = False) -> SuspensionAutomaton:
         """
         The overall loop of the random lts discovery algorithm. The loop runs until 'q' is pressed or max_steps actions
         have been done.
 
         Without visualization, 'q' is read with the keyboard library (needs root on Linux). With visualization, a window
-        shows the tree and the hypothesis side by side; press 'q' in the window (or close it) to stop and 'p' to pause.
-        In that mode the basis is promoted before each redraw, so the basis grows during the run.
+        shows the tree and the hypothesis side by side; press 'q' in the window (or close it) to stop and 'p' to switch
+        between step mode and running freely. In step mode the view pauses before every suggested trace and every
+        decision, showing it as the next step; press 'n' or space to perform it.
 
-        :param int state_visits_before_completion: The number of visits a state needs to have before it is called complete.
         :param bool visualize: Whether to show the live view of the tree and the hypothesis.
+        :param bool step_by_step: Whether the live view starts in step mode.
         :param float redraw_interval: The minimal number of seconds between two redraws.
         :param int | None max_steps: The maximal number of actions, or None to run until stopped.
         :param int depth_below_frontier: The number of tree levels drawn below the deepest frontier node.
@@ -296,13 +306,12 @@ class RandomLtsDiscovery():
         start = perf_counter()
         paused_time = 0.0
         current_node = self.observation_tree.root
-        step = 0
         action = "-"
 
         view = None
         if visualize:
             from aalpy.learning_algs.non_deterministic.DiscoveryVisualizer import LiveDiscoveryView
-            view = LiveDiscoveryView(redraw_interval, max_tree_nodes)
+            view = LiveDiscoveryView(redraw_interval, max_tree_nodes, start_paused=step_by_step)
 
             def stop_requested() -> bool:
                 return view.stop_requested
@@ -310,24 +319,46 @@ class RandomLtsDiscovery():
             def stop_requested() -> bool:
                 return self.stop_requested
 
-        model_learned_check_done = False
+        def checkpoint(pending: str) -> None:
+            """Shows the pending step in the view and, in step mode, waits until the user performs it."""
+            nonlocal paused_time
+            if view is None or not (view.paused or view.redraw_requested or view.should_redraw()):
+                return
+            view.redraw_requested = False
+            hypothesis = self._draw(view, int(self.statistics[NR_OF_STEPS]), action, current_node, depth_below_frontier, pending)
+            paused_time += view.wait_for_step()
+            # Switching between the focused and the full tree redraws the same state, with the same hypothesis.
+            while view.redraw_requested and not view.stop_requested:
+                view.redraw_requested = False
+                self._draw(view, int(self.statistics[NR_OF_STEPS]), action, current_node, depth_below_frontier, pending, hypothesis)
+                paused_time += view.wait_for_step()
+
 
         # The actual overall loop of the algorithm
-        while not stop_requested() and (max_steps is None or step < max_steps):
+        model_learned_check_done = False
+        while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
             suggested_trace = self.suggest_trace(current_node)
 
             if suggested_trace:
-                current_node, _ = self.do(current_node, suggested_trace)
+                target_node = self.observation_tree.state_after(current_node, suggested_trace[:-1])
+                if (target_node is None) or not target_node.is_complete:
+                    trace_str = " ".join(str(label) for label in suggested_trace)
+                    checkpoint(f"TRACE {trace_str}")
+                    if stop_requested():
+                        break
+                    current_node, followed = self.do(current_node, suggested_trace)
+                    action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
 
             decision = self.calculate_stochastic_current_policy_action(current_node)
-            current_node, action = self.do_action(current_node, decision)
+            chosen_input = choice(self.alphabet) if decision == Decision.DO_INPUT else None
+            checkpoint(f"{decision.name}" + (f" {chosen_input}" if chosen_input is not None else ""))
+            if stop_requested():
+                break
+            current_node, action = self.do_action(current_node, decision, chosen_input)
 
-            if current_node.nr_of_node_out_steps() == state_visits_before_completion:
-                current_node.mark_complete()
+            self.statistics[NR_OF_STEPS] += 1
 
-            step += 1
-
-            if not model_learned_check_done and self.model_is_learned():
+            if self.model_is_learned():
                 model_learned_check_done = True
                 self.statistics[MODEL_IS_LEARNED_NAME] = 1.
                 self.statistics[REQUIRED_OUTPUTS_NAME] = self.statistics[DECISION_OUTPUT_NAME]
@@ -337,14 +368,10 @@ class RandomLtsDiscovery():
                 self.statistics[REQUIRED_RUNTIME] = round(perf_counter() - start - paused_time, 2)
                 break
 
-
-            if view is not None and (view.should_redraw() or view.paused):
-                self._draw(view, step, action, current_node, depth_below_frontier)
-                paused_time += view.wait_while_paused()
-
         # Creating the hypothesis
         if view is not None:
-            hypothesis = self._draw(view, step, action, current_node, depth_below_frontier)
+            hypothesis = self._draw(view, int(self.statistics[NR_OF_STEPS]), action, current_node, depth_below_frontier,
+                                    "MODEL LEARNED" if model_learned_check_done else "DONE")
         else:
             hypothesis = self.observation_tree.build_hypothesis(random_frontier_merges=True, allow_partial=True)
         end = perf_counter()
@@ -369,10 +396,11 @@ if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
-    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
     # lts = volpato_tretmans_2_iots()
+    lts = non_deterministic_example()
     sul = LtsRandomSUL(lts)
 
-    learning_alg = RandomLtsDiscovery(lts.get_input_alphabet(), sul, lts)
+    learning_alg = RandomLtsDiscovery(lts.get_input_alphabet(), sul, lts, 200)
 
-    learning_alg.run(200, visualize=True, print_statistics=True)
+    learning_alg.run(visualize=True, step_by_step=True, print_statistics=True)
