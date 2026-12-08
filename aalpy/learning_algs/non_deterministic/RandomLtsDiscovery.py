@@ -1,6 +1,6 @@
 # A learning algorithm which discovers an LTS by randomly choosing between the actions 'try output', 'try input' and 'stop discovering'.
 from enum import Enum
-from random import choice
+from random import choice, sample
 from time import perf_counter
 from pathlib import Path
 import numpy as np
@@ -14,6 +14,7 @@ from aalpy.SULs import LtsRandomSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.utils import save_automaton_to_file
 from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots
+from aalpy.automata.Lts import Trace
 
 DECISION_INPUT_NAME             = "input_decisions"
 DECISION_OUTPUT_NAME            = "output_decisions"
@@ -183,7 +184,23 @@ class RandomLtsDiscovery():
         probs = e / e.sum()
         return dict(zip(keys, probs.tolist()))
 
-    def calculate_current_policy_action(self, current_node: LtsNode) -> Decision:
+    def suggest_trace(self, current_node: LtsNode) -> Trace | None:
+        if not self.observation_tree.is_in_frontier(current_node):
+            return None
+        
+        candidate_set = self.observation_tree.find_candidates(current_node)
+
+        if len(candidate_set) < 2:
+            return None
+
+        candidates = sample(list(candidate_set), 2)
+
+        witness = choice(list(candidates[0].witness_list[candidates[1]]))
+
+        return witness
+        
+        
+    def calculate_stochastic_current_policy_action(self, current_node: LtsNode) -> Decision:
         """
         Calculates the local best policy action to do with current information
 
@@ -271,7 +288,7 @@ class RandomLtsDiscovery():
 
         # The actual overall loop of the algorithm
         while not stop_requested() and (max_steps is None or step < max_steps):
-            decision = self.calculate_current_policy_action(current_node)
+            decision = self.calculate_stochastic_current_policy_action(current_node)
             current_node, action = self.do_action(current_node, decision)
 
             if current_node.nr_of_node_out_steps() == state_visits_before_completion:
