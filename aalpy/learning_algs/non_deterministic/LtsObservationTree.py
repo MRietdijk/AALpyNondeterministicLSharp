@@ -42,6 +42,7 @@ class LtsNode:
         self.is_complete:bool = is_complete
         self.is_stable = is_stable
         self.node_out_steps = 0
+        self.witness_list: dict[LtsNode, Trace] = {}
 
     def extend_and_get(self, label: Label) -> 'LtsNode':
         """
@@ -119,18 +120,29 @@ class LtsNode:
 
     def get_witness(self, node: 'LtsNode') -> Trace | None:
         """
-        Returns the apartness witness between 'self' and the parameter 'node'. If one exists, otherwise none is returned.
+        Returns the apartness witness between 'self' and the parameter 'node'. If a witness is already cached. That one is
+        returned, otherwise it is computed. If no witness exists (i.e. the nodes are not apart), None is returned.
 
         :param LtsNode node: The other node which will be checked against self for a apartness witness.
         :return Trace | None: The apartness witness between 'self' and 'node', or None if 'self' and 'node' are not apart.
         """
+        cached_witness = self.witness_list.get(node)
+        if cached_witness:
+            return cached_witness
+
         if node.is_complete and not self.outputs() <= node.outputs():
             witnesses = self.outputs() - node.outputs()
-            return [choice(list(witnesses))]
+            witness: Trace = [choice(list(witnesses))]
+            self.witness_list[node] = witness
+            node.witness_list[self] = witness
+            return witness
 
         if self.is_complete and not node.outputs() <= self.outputs():
             witnesses = node.outputs() - self.outputs()
-            return [choice(list(witnesses))]
+            witness: Trace = [choice(list(witnesses))]
+            self.witness_list[node] = witness
+            node.witness_list[self] = witness
+            return witness
 
         common_extensions = set(self.successors.keys()) & set(node.successors.keys())
 
@@ -145,6 +157,8 @@ class LtsNode:
 
             if partial_witness != None:
                 partial_witness.insert(0, extension)
+                self.witness_list[node] = partial_witness
+                node.witness_list[self] = partial_witness
                 return partial_witness
 
         return None
@@ -169,6 +183,15 @@ class LtsNode:
         if not self.parent:
             return 0
         return 1 + self.parent.nr_of_predecessors()
+
+    def reset_witness_list(self):
+        self.witness_list = {}
+        successors = self.successors.values()
+        if self.is_stable:
+            successors = [s for s in successors if s is not self]
+
+        for successor in successors:
+            successor.reset_witness_list()
 
     def __repr__(self):
         """
@@ -827,6 +850,9 @@ class LtsObservationTree:
     def reset_basis(self):
         """Resets the basis to only include the tree root."""
         self.basis = {self.root}
+        self.root.reset_witness_list()
+        
+
 
     def out(self, nodes: set[LtsNode]) -> set[Out]:
         result = set()

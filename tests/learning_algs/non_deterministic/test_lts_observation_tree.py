@@ -437,6 +437,26 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertTrue(self.root.is_enabled(QUIESCENCE))
         self.assertFalse(self.root.is_enabled(In('coin')))
 
+    def test_witness_list(self):
+        self.ob_tree.insert_observation([In('coin'), Out('coffee')])
+        self.ob_tree.insert_observation([QUIESCENCE])
+
+        self.root.mark_complete()
+        q_1 = self.ob_tree.tree_after([In('coin')])
+        assert q_1 is not None
+
+        self.assertTrue(self.root.is_apart_from(q_1))
+        print("after is apart")
+
+        self.assertEqual(self.root.witness_list.get(q_1), self.root.get_witness(q_1))
+        self.assertEqual(q_1.witness_list.get(self.root), self.root.get_witness(q_1))
+
+        self.ob_tree.reset_basis()
+
+        self.assertEqual(self.root.witness_list, {})
+        self.assertEqual(q_1.witness_list, {})
+        self.assertEqual(self.ob_tree.basis, {self.root})
+
 class LtsObservationTreeOracleUsesTest(unittest.TestCase):
     def _init_with(self, model: Lts) -> None:
         self.model: Lts = model
