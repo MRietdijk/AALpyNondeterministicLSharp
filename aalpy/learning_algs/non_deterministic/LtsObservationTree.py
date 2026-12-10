@@ -4,6 +4,7 @@ from itertools import combinations
 from random import choice
 from collections import defaultdict
 from sys import maxsize
+import numpy as np
 
 from aalpy.automata import LtsState, SuspensionAutomaton, In, Out, QUIESCENCE
 from aalpy.automata.Lts import Label, Tau, Trace
@@ -896,19 +897,65 @@ class LtsObservationTree:
         self.basis = {self.root}
         self.root.reset_witness_list()
 
-    def distance_beyond_frontier(self, node: LtsNode) -> int | None:
+    def find_frontier_successors(self, node: LtsNode) -> set[LtsNode] | None:
         """
-        Calculates the distance between the node and the frontier. This is only calculated if the node
-        is past the frontier or in the frontier itself. If the 'node' parameter is in the basis, None is returned.
+        Retrieves all possible successor frontier nodes via bfs. If the given node is not
+        in the basis, none is returned.
 
-        :parameter LtsNode node: The node past the frontier that serves as endpoint of the trace where the distance
-                                from the frontier needs to be calculated of.
+        :param LtsNode node: The node of which the frontier nodes need to be know of.
+        :return set[LtsNode] | None: all successor frontier states of the given node, or None if 
+                                    node is not in the frontier.
         """
-
-        if node in self.basis:
+        if node not in self.basis:
             return None
 
+        queue = deque([node])
+        frontier_nodes = set()
+
+        while queue:
+            next_node = queue.popleft()
+
+            if self.is_in_frontier(next_node):
+                frontier_nodes |= {next_node}
+                continue
+
+            for label, successor in next_node.successors.items():
+                if next_node.is_stable and label == QUIESCENCE:
+                    continue
+                queue.append(successor)
+
+        return frontier_nodes
+
+
+
+    def frontier_distance(self, node: LtsNode) -> int:
+        """
+        Calculates the distance between the node and the frontier. If the node is past the frontier, the
+        positive distance to the frontier is returned. If the node is in the frontier, the distance is 0
+        If the node is in the basis, the negated mean rounded up distance to all frontier nodes where the 
+        node is heading is returned.
+
+        :parameter LtsNode node: The node of which the distance to the frontier is calculated.
+        :return int: The actual distance to the frontier, or the negative mean distance to the frontier if the
+                    parameter node is in the basis. If no frontier state exists yet (i.e. the root at the moment of startup)
+                    -inifity is returned
+        """
+
         access_sequence = self.get_access_sequence(node)
+        if node in self.basis:
+            frontier_successors = self.find_frontier_successors(node)
+
+            if not frontier_successors:
+                return -maxsize - 1
+            
+            frontier_access_sequence_lengths = []
+            for frontier_successor in frontier_successors:
+                frontier_access_sequence_lengths.append(len(self.get_access_sequence(frontier_successor)))
+
+            mean_distance_to_frontier = np.ceil(np.mean(frontier_access_sequence_lengths))
+
+            return len(access_sequence) - mean_distance_to_frontier
+
         frontier_prefix = self.prefix_to_frontier(access_sequence)
         return len(access_sequence) - len(frontier_prefix)
 

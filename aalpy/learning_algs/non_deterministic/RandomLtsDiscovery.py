@@ -1,5 +1,5 @@
 # A learning algorithm which discovers an LTS by randomly choosing between the actions 'try output', 'try input' and 'stop discovering'.
-from enum import Enum
+from enum import StrEnum, auto
 from random import choice, sample
 from time import perf_counter
 from pathlib import Path
@@ -33,11 +33,11 @@ REQUIRED_RUNTIME                = "required_runtime"
 
 
 
-class Decision(Enum):
-    DO_OUTPUT = 1
-    DO_INPUT = 2
-    RESET = 3
-    DO_PROMOTION = 4
+class Decision(StrEnum):
+    DO_OUTPUT = auto()
+    DO_INPUT = auto()
+    RESET = auto()
+    DO_PROMOTION = auto()
 
 class RandomLtsDiscovery():
     """
@@ -271,6 +271,16 @@ class RandomLtsDiscovery():
                 current_node = self.do_input(current_node, current_label)
 
         return current_node, True
+
+    def calculate_reset_weight(self, current_node: LtsNode) -> int:
+        """
+        Calculates the weight for choosing to now reset.
+
+        :param LtsNode current_node: the node where we are now
+        :return int: The weight of choosing reset now.
+        """
+        return self.observation_tree.frontier_distance(current_node)
+        
         
         
     def calculate_stochastic_current_action(self, current_node: LtsNode) -> Decision:
@@ -286,7 +296,7 @@ class RandomLtsDiscovery():
             Decision.RESET: 1.,
         }
 
-        decisions[Decision.RESET] = 0. if current_node in self.observation_tree.basis else 1.
+        decisions[Decision.RESET] = self.calculate_reset_weight(current_node)
 
         decisions = self.softmax_decisions(decisions)
 
@@ -372,21 +382,21 @@ class RandomLtsDiscovery():
         while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
 
             # Check if currently in a frontier state which is not identified
-            suggested_trace = self.suggest_trace(current_node)
-            if suggested_trace:
-                target_node = self.observation_tree.state_after(current_node, suggested_trace[:-1])
-                if (target_node is None) or not target_node.is_complete:
-                    trace_str = " ".join(str(label) for label in suggested_trace)
-                    checkpoint(f"TRACE {trace_str}")
-                    if stop_requested():
-                        break
-                    current_node, followed = self.do(current_node, suggested_trace)
-                    action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
+            # suggested_trace = self.suggest_trace(current_node)
+            # if suggested_trace:
+            #     target_node = self.observation_tree.state_after(current_node, suggested_trace[:-1])
+            #     if (target_node is None) or not target_node.is_complete:
+            #         trace_str = " ".join(str(label) for label in suggested_trace)
+            #         checkpoint(f"TRACE {trace_str}")
+            #         if stop_requested():
+            #             break
+            #         current_node, followed = self.do(current_node, suggested_trace)
+            #         action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
 
             # If not in an unidentified frontier state, choose a random thing to do
             decision = self.calculate_stochastic_current_action(current_node)
             chosen_input = choice(self.alphabet) if decision == Decision.DO_INPUT else None
-            checkpoint(f"{decision.name}" + (f" {chosen_input}" if chosen_input is not None else ""))
+            checkpoint(f"{decision}" + (f" {chosen_input}" if chosen_input is not None else ""))
             if stop_requested():
                 break
             current_node, action = self.do_action(current_node, decision, chosen_input)
@@ -432,10 +442,10 @@ class RandomLtsDiscovery():
 if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
-    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
     # lts = volpato_tretmans_2_iots()
-    lts = non_deterministic_example()
+    # lts = non_deterministic_example()
     sul = LtsRandomSUL(lts)
 
     learning_alg = RandomLtsDiscovery(lts.get_input_alphabet(), sul, lts, 200)

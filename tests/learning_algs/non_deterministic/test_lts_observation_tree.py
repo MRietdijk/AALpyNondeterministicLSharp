@@ -1,5 +1,6 @@
 import unittest
 from itertools import combinations
+from sys import maxsize
 
 from aalpy.automata.Lts import Lts, In, Out, QUIESCENCE, Trace
 from aalpy.SULs import LtsCompleteSUL
@@ -504,10 +505,58 @@ class LtsObservationTreeTest(unittest.TestCase):
         self.assertTrue(self.ob_tree.is_in_frontier(q_2))
         self.assertTrue(self.ob_tree.is_in_frontier(q_3))
 
+    def test_find_frontier_successors(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+
+        self.root.mark_complete()
+
+        self.ob_tree.promotion_rule()
+
+        frontier_states = self.ob_tree.find_frontier_successors(self.root)
+
+        q_1 = self.ob_tree.tree_after((QUIESCENCE,))
+        q_2 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        q_3 = self.ob_tree.tree_after((In('coin'), Out('tea')))
+
+        assert q_1 is not None
+        assert q_2 is not None
+        assert q_3 is not None
+
+        self.assertEqual(frontier_states, set([q_1, q_2, q_3]))
+
+    def test_find_frontier_successors_of_non_basis_state(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+
+        self.root.mark_complete()
+
+        self.ob_tree.promotion_rule()
+
+        q_1 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        assert q_1 is not None
+
+        frontier_states = self.ob_tree.find_frontier_successors(q_1)
+
+        self.assertIsNone(frontier_states)
+
     def test_calculate_distance_from_frontier_of_basis_node(self):
         self.ob_tree.insert_observation((In('coin'), Out('coffee')))
 
-        self.assertIsNone(self.ob_tree.distance_beyond_frontier(self.root))
+        self.assertEqual(self.ob_tree.frontier_distance(self.root), -1)
+
+    def test_calculate_distance_from_frontier_of_basis_node_with_multiple_frontier_states(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+
+        self.root.mark_complete()
+
+        self.ob_tree.promotion_rule()
+
+        self.assertEqual(self.ob_tree.frontier_distance(self.root), -2)
 
     def test_calculate_distance_from_frontier_of_frontier_node(self):
         self.ob_tree.insert_observation((In('coin'), Out('coffee')))
@@ -515,7 +564,7 @@ class LtsObservationTreeTest(unittest.TestCase):
         q_1 = self.ob_tree.tree_after((In('coin'),))
         assert q_1 is not None
 
-        self.assertEqual(self.ob_tree.distance_beyond_frontier(q_1), 0) 
+        self.assertEqual(self.ob_tree.frontier_distance(q_1), 0) 
 
     def test_calculate_distance_from_frontier_of_node(self):
         self.ob_tree.insert_observation((In('bill'),))
@@ -525,7 +574,10 @@ class LtsObservationTreeTest(unittest.TestCase):
         q_1 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
         assert q_1 is not None
 
-        self.assertEqual(self.ob_tree.distance_beyond_frontier(q_1), 1) 
+        self.assertEqual(self.ob_tree.frontier_distance(q_1), 1)
+
+    def test_calculate_distance_from_frontier_where_frontier_does_not_exist(self):
+        self.assertEqual(self.ob_tree.frontier_distance(self.root), -maxsize - 1)
         
 
                 
