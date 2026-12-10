@@ -895,6 +895,23 @@ class LtsObservationTree:
         """Resets the basis to only include the tree root."""
         self.basis = {self.root}
         self.root.reset_witness_list()
+
+    def distance_beyond_frontier(self, node: LtsNode) -> int | None:
+        """
+        Calculates the distance between the node and the frontier. This is only calculated if the node
+        is past the frontier or in the frontier itself. If the 'node' parameter is in the basis, None is returned.
+
+        :parameter LtsNode node: The node past the frontier that serves as endpoint of the trace where the distance
+                                from the frontier needs to be calculated of.
+        """
+
+        if node in self.basis:
+            return None
+
+        access_sequence = self.get_access_sequence(node)
+        frontier_prefix = self.prefix_to_frontier(access_sequence)
+        return len(access_sequence) - len(frontier_prefix)
+
         
 
 

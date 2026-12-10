@@ -279,9 +279,6 @@ class RandomLtsDiscovery():
 
         :return list[Decision]: Current best actions to take.
         """
-        DEPTH_AFTER_FRONTIER = 1
-        
-        
         decisions = {
             Decision.DO_INPUT: 1.,
             Decision.DO_OUTPUT: 1.,
