@@ -304,18 +304,20 @@ class RandomLtsDiscovery():
 
         return current_node, True
 
-    def calculate_reset_weight(self, current_node: LtsNode) -> int:
+    def calculate_reset_weight(self, current_node: LtsNode, previous_decision: Decision) -> int:
         """
         Calculates the weight for choosing to now reset.
 
         :param LtsNode current_node: the node where we are now
         :return int: The weight of choosing reset now.
         """
+        if previous_decision == Decision.RESET:
+            return NEG_INFINITY
         return self.observation_tree.frontier_distance(current_node)
         
         
         
-    def calculate_stochastic_current_action(self, current_node: LtsNode, print_probs: int = False) -> Decision:
+    def calculate_stochastic_current_action(self, current_node: LtsNode, previous_decision: Decision, print_probs: int = False) -> Decision:
         """
         Calculates the local best policy action to do with current information
 
@@ -328,8 +330,13 @@ class RandomLtsDiscovery():
             Decision.RESET: 1.,
         }
 
-        decisions[Decision.RESET] = self.calculate_reset_weight(current_node)
+        decisions[Decision.RESET] = self.calculate_reset_weight(current_node, previous_decision)
+
+        # A stable node can only have quiescence as an output. Therefore we do not need to do an output query in a stable state.
         decisions[Decision.DO_OUTPUT] = NEG_INFINITY if current_node.is_stable else 1.
+
+        # Doing a promotion rule after a promotion rule does nothing
+        decisions[Decision.DO_PROMOTION] = NEG_INFINITY if previous_decision == Decision.DO_PROMOTION else 1.
 
         decisions = self.softmax_decisions(decisions)
 
@@ -419,6 +426,7 @@ class RandomLtsDiscovery():
 
         # The actual overall loop of the algorithm
         model_learned_check_done = False
+        previous_decision = Decision.DO_PROMOTION
         while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
 
             # Check if currently in a frontier state which is not identified
@@ -434,7 +442,9 @@ class RandomLtsDiscovery():
                     action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
 
             # If not in an unidentified frontier state, choose a random thing to do
-            decision = self.calculate_stochastic_current_action(current_node)
+            decision = self.calculate_stochastic_current_action(current_node, previous_decision, True)
+            previous_decision = decision
+
             chosen_input = choice(self.alphabet) if decision == Decision.DO_INPUT else None
             checkpoint(f"{decision}" + (f" {chosen_input}" if chosen_input is not None else ""))
             if stop_requested():
