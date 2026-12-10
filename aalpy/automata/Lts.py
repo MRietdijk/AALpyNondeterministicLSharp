@@ -3,6 +3,7 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from random import choice
 from typing import Generic, TypeAlias
+from functools import reduce
 
 from aalpy.base import AutomatonState, Automaton
 from aalpy.base.Automaton import InputType, OutputType
@@ -292,6 +293,11 @@ class Lts(Automaton[LtsState[InputType, OutputType]]):
         :return Lts: The constructed LTS.
         """
         return Lts(*Lts._states_from_setup(state_setup))
+
+    @staticmethod
+    def nr_of_outputs(trace: Trace) -> int:
+        """Returns the number of outputs in the trace"""
+        return reduce(lambda acc, x: acc + 1 if isinstance(x, Out) else 0, trace, 0)
 
 
 class SuspensionAutomaton(Lts):

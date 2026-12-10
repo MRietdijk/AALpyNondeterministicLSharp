@@ -53,6 +53,20 @@ class LtsTauTests(unittest.TestCase):
         self.assertEqual(Lts.from_state_setup(setup).to_state_setup(), setup)
         self.assertIn(TAU, Lts.from_state_setup(setup).initial_state.transitions)
 
+class LtsTests(unittest.TestCase):
+    def test_nr_of_outputs_in_trace(self):
+        trace = (In('coin'), Out('coffee'), Out('coffee'))
+        self.assertEqual(Lts.nr_of_outputs(trace), 2)
+
+    def test_nr_of_outputs_where_trace_has_no_outputs(self):
+        trace = (In('coin'),) * 8
+        self.assertEqual(Lts.nr_of_outputs(trace), 0)
+
+    def test_nr_of_outputs_with_only_outputs(self):
+        trace = (Out('coffee'), Out('tea')) * 8
+        self.assertEqual(Lts.nr_of_outputs(trace), 2*8)
+                
+
 
 if __name__ == '__main__':
     unittest.main()
