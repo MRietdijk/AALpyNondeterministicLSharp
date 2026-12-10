@@ -4,6 +4,7 @@ from random import choice, sample
 from time import perf_counter
 from pathlib import Path
 import numpy as np
+from itertools import combinations
 from time import sleep
 
 
@@ -234,6 +235,29 @@ class RandomLtsDiscovery():
         probs = e / e.sum()
         return dict(zip(keys, probs.tolist()))
 
+    def collect_identification_witnesses(self, node: LtsNode) -> set[Trace] | None:
+        """
+        Collects all witnesses that could separate the current node from other basis nodes
+
+        :param LtsNode node: The node where the potential seperating witnesses need to be known of.
+        :return set[Trace] | None: Either a set of traces that are witnesses which can seperate the given node from basis nodes,
+                                    or None if the node is already identified or isolated.
+        """
+        candidate_set = self.observation_tree.find_candidates(node)
+
+        if len(candidate_set) < 2:
+            return None
+
+        candidate_combinations = combinations(candidate_set, 2)
+        all_possible_witnesses = set()
+
+        for lhs, rhs in candidate_combinations:
+            all_possible_witnesses |= lhs.witness_list[rhs]
+
+        return all_possible_witnesses
+        
+
+
     def suggest_trace(self, current_node: LtsNode) -> Trace | None:
         """
         If the current node is a frontier node that is not identified yet, we find a witness for the frontier node.
@@ -244,17 +268,18 @@ class RandomLtsDiscovery():
         """
         if not self.observation_tree.is_in_frontier(current_node):
             return None
-        
-        candidate_set = self.observation_tree.find_candidates(current_node)
 
-        if len(candidate_set) < 2:
+        witnesses = self.collect_identification_witnesses(current_node)
+
+        if not witnesses:
             return None
 
-        candidates = sample(list(candidate_set), 2)
+        witnesses = list(witnesses)
+        witness_outputs = [Lts.nr_of_outputs(witness) for witness in witnesses]
 
-        witness = choice(list(candidates[0].witness_list[candidates[1]]))
+        witness_idx = np.argmin(witness_outputs)
 
-        return witness
+        return witnesses[witness_idx]
 
     def do(self, begin_node: LtsNode, trace: Trace) -> tuple[LtsNode, bool]:
         current_node = begin_node
