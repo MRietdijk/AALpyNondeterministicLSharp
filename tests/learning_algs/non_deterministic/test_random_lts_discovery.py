@@ -16,6 +16,7 @@ class TestRandomLtsDisovery(unittest.TestCase):
 
     def setUp(self) -> None:
         self.initialise_learn_algorithm(coffee_machine())
+        self.ob_tree = self.learn_algorithm.observation_tree
         
 
     def test_suggest_trace(self):
@@ -59,3 +60,85 @@ class TestRandomLtsDisovery(unittest.TestCase):
         assert t_1 is not None
 
         self.assertIn(t_1.outputs().pop(), {Out('tea'), Out('coffee')})
+
+    def test_find_witnesses(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+
+        self.ob_tree.root.mark_complete()
+
+        self.ob_tree.promotion_rule()
+
+        q_1 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+        q_2 = self.ob_tree.tree_after((In('coin'), Out('tea')))
+
+        assert q_1 is not None
+        assert q_2 is not None
+
+        witnesses_q_1 = self.learn_algorithm.collect_identification_witnesses(q_1)
+        witnesses_q_2 = self.learn_algorithm.collect_identification_witnesses(q_2)
+
+        self.assertEqual(witnesses_q_1, {(Out('coffee'),), (Out('tea'),)})
+        self.assertEqual(witnesses_q_1, witnesses_q_2)
+
+    def test_find_witness_of_identified_state(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), QUIESCENCE))
+        self.ob_tree.root.mark_complete()
+
+        self.ob_tree.promotion_rule()
+
+        q_1 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+
+        assert q_1 is not None
+
+        q_1.mark_complete()
+
+        witnesses_q_1 = self.learn_algorithm.collect_identification_witnesses(q_1)
+
+        self.assertIsNone(witnesses_q_1)
+
+    def test_find_witness_of_basis_state(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), QUIESCENCE))
+        self.ob_tree.root.mark_complete()
+
+        self.ob_tree.promotion_rule()
+        
+        q_1 = self.ob_tree.tree_after((In('coin'),))
+
+        assert q_1 is not None
+
+        witnesses_q_1 = self.learn_algorithm.collect_identification_witnesses(q_1)
+
+        self.assertIsNone(witnesses_q_1)
+
+    def test_find_witness_of_isolated_state(self):
+        self.ob_tree.insert_observation((In('coin'), Out('coffee')))
+        self.ob_tree.insert_observation((In('coin'), Out('tea')))
+        self.ob_tree.insert_observation((QUIESCENCE,))
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), QUIESCENCE))
+        self.ob_tree.root.mark_complete()
+
+        self.ob_tree.promotion_rule()
+
+        q_1 = self.ob_tree.tree_after((In('coin'),))
+
+        assert q_1 is not None
+
+        q_1.mark_complete()
+
+        self.ob_tree.insert_observation((In('coin'), Out('coffee'), Out('cappuchino')))
+
+        q_2 = self.ob_tree.tree_after((In('coin'), Out('coffee')))
+
+        assert q_2 is not None
+
+        witnesses_q_2 = self.learn_algorithm.collect_identification_witnesses(q_2)
+
+        self.assertIsNone(witnesses_q_2)
