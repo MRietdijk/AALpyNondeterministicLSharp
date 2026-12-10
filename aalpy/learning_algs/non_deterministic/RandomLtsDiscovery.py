@@ -77,9 +77,22 @@ class RandomLtsDiscovery():
         }
 
     def get_statistics(self) -> dict[str, float]:
+        """
+        Returns the statistics of the current run
+
+        :return dict[str, float]: the statistics
+        """
         return self.statistics
 
     def do_output(self, current_node: LtsNode) -> tuple[LtsNode, Out]:
+        """
+        Requests one output from the sul via an output query. If the current node then has more node_out_steps then 'out_steps_before_complete'
+        we mark that node complete. If the node was complete, but an additional output has been found, we do a reset of the basis.
+
+        :param LtsNode current_node: The current node where we request an output for.
+        :return tuple[LtsNode, Out]: A tuple with as first element the successor of the current node, and as second element the output label of
+                                    which the successor node is a target of. 
+        """
         self.statistics[DECISION_OUTPUT_NAME] += 1
         output = self.sul.query()
         current_node.add_node_out_step()
@@ -96,11 +109,21 @@ class RandomLtsDiscovery():
         return current_node.extend_and_get(output), output
 
     def do_input(self, current_node: LtsNode, input_label: In) -> LtsNode:
+        """
+        Does an input transition to the next node in the tree.
+
+        :param LtsNode current_node: the node where we do an input transition from.
+        :param In input_label: the input label that we perform
+        :return LtsNode: The node in the tree after a 'input_label' transition from 'current_node'.
+        """
         self.statistics[DECISION_INPUT_NAME] += 1
         self.sul.step(input_label)
         return current_node.extend_and_get(input_label)
 
     def do_reset(self):
+        """
+        Does a reset of the SUL
+        """
         self.statistics[DECISION_RESET_NAME] += 1
         self.sul.pre()
 
@@ -183,9 +206,15 @@ class RandomLtsDiscovery():
         return hypothesis
 
     def request_stop(self):
+        """
+        Requests a stop of the algorithm.
+        """
         self.stop_requested = True
 
     def model_is_learned(self):
+        """
+        Checks with a PerfectKnowledgeOracle if the current hypothesis is trace equivalent to the SUL.
+        """
         try:
             hypothesis = self.observation_tree.build_hypothesis()
             return self.oracle.find_cex(hypothesis) is None
@@ -193,6 +222,12 @@ class RandomLtsDiscovery():
             return False
 
     def softmax_decisions(self, x: dict[Decision, float]) -> dict[Decision, float]:
+        """
+        Softmaxes the values of a given dict. i.e. distributes the values of the dict such that they sum up to 1.
+
+        :param dict[Decision, float] x: The dict of which the values need to be softmaxed.
+        :return dict[Decision, float]: The softmaxed dict.
+        """
         keys = list(x.keys())
         values = np.array(list(x.values()), dtype=float)
         e = np.exp(values - values.max())
@@ -200,6 +235,13 @@ class RandomLtsDiscovery():
         return dict(zip(keys, probs.tolist()))
 
     def suggest_trace(self, current_node: LtsNode) -> Trace | None:
+        """
+        If the current node is a frontier node that is not identified yet, we find a witness for the frontier node.
+
+        :param LtsNode current_node: The node which needs to be identified.
+        :return Trace | None: Either a witness for a not yet identified node, or nothing if it is not a frontier node,
+                                or already identified.
+        """
         if not self.observation_tree.is_in_frontier(current_node):
             return None
         
@@ -231,7 +273,7 @@ class RandomLtsDiscovery():
         return current_node, True
         
         
-    def calculate_stochastic_current_policy_action(self, current_node: LtsNode) -> Decision:
+    def calculate_stochastic_current_action(self, current_node: LtsNode) -> Decision:
         """
         Calculates the local best policy action to do with current information
 
@@ -249,14 +291,6 @@ class RandomLtsDiscovery():
 
         decisions[Decision.RESET] = 0. if current_node in self.observation_tree.basis else 1.
 
-        # frontier_distance = self.distance_to_frontier(current_node)
-        # print(f"distance to the fontier {frontier_distance}")
-        # weight_resetting = float(current_node.nr_of_predecessors()) / (float(frontier_distance) + float(DEPTH_AFTER_FRONTIER))
-        
-        # decisions[Decision.RESET] = weight_resetting
-
-        decisions = self.softmax_decisions(decisions)
-        # print(f"Probability of resetting {decisions[Decision.RESET]} with weight {weight_resetting}")
         return np.random.choice(list(decisions.keys()), p=list(decisions.values()))
 
     def print_statistics(self) -> None:
@@ -337,8 +371,9 @@ class RandomLtsDiscovery():
         # The actual overall loop of the algorithm
         model_learned_check_done = False
         while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
-            suggested_trace = self.suggest_trace(current_node)
 
+            # Check if currently in a frontier state which is not identified
+            suggested_trace = self.suggest_trace(current_node)
             if suggested_trace:
                 target_node = self.observation_tree.state_after(current_node, suggested_trace[:-1])
                 if (target_node is None) or not target_node.is_complete:
@@ -349,7 +384,8 @@ class RandomLtsDiscovery():
                     current_node, followed = self.do(current_node, suggested_trace)
                     action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
 
-            decision = self.calculate_stochastic_current_policy_action(current_node)
+            # If not in an unidentified frontier state, choose a random thing to do
+            decision = self.calculate_stochastic_current_action(current_node)
             chosen_input = choice(self.alphabet) if decision == Decision.DO_INPUT else None
             checkpoint(f"{decision.name}" + (f" {chosen_input}" if chosen_input is not None else ""))
             if stop_requested():
@@ -358,6 +394,8 @@ class RandomLtsDiscovery():
 
             self.statistics[NR_OF_STEPS] += 1
 
+
+            # Check if model is already learned
             if self.model_is_learned():
                 model_learned_check_done = True
                 self.statistics[MODEL_IS_LEARNED_NAME] = 1.
