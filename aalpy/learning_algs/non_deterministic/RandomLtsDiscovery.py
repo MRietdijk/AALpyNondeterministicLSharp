@@ -5,6 +5,7 @@ from time import perf_counter
 from pathlib import Path
 import numpy as np
 from itertools import combinations
+from sys import maxsize
 from time import sleep
 
 
@@ -17,9 +18,13 @@ from aalpy.utils import save_automaton_to_file
 from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots, non_deterministic_example
 from aalpy.automata.Lts import Trace, Out, In
 
+INFINITY = maxsize
+NEG_INFINITY = -INFINITY - 1
+
 DECISION_INPUT_NAME             = "input_decisions"
 DECISION_OUTPUT_NAME            = "output_decisions"
 DECISION_RESET_NAME             = "reset_decisions"
+DECISION_PROMOTION_NAME         = "promotion_decisions"
 NR_OF_STEPS                     = "nr_of_steps"
 NR_OF_TREE_STATES_NAME          = "nr_of_tree_states"
 NR_OF_HYPOTHESIS_STATES_NAME    = "nr_of_hypothesis_states"
@@ -64,6 +69,7 @@ class RandomLtsDiscovery():
             DECISION_INPUT_NAME: .0,
             DECISION_OUTPUT_NAME: .0,
             DECISION_RESET_NAME: .0,
+            DECISION_PROMOTION_NAME: .0,
             NR_OF_STEPS: .0,
             NR_OF_TREE_STATES_NAME: .0,
             NR_OF_HYPOTHESIS_STATES_NAME: .0,
@@ -156,6 +162,7 @@ class RandomLtsDiscovery():
                 return self.observation_tree.root, "RESET"
             case Decision.DO_PROMOTION:
                 self.observation_tree.promotion_rule()
+                self.statistics[DECISION_PROMOTION_NAME] += 1
                 return current_node, "PROMOTION"
             case _:
                 raise ValueError("Decision not implemented.")      
@@ -308,7 +315,7 @@ class RandomLtsDiscovery():
         
         
         
-    def calculate_stochastic_current_action(self, current_node: LtsNode) -> Decision:
+    def calculate_stochastic_current_action(self, current_node: LtsNode, print_probs: int = False) -> Decision:
         """
         Calculates the local best policy action to do with current information
 
@@ -322,8 +329,16 @@ class RandomLtsDiscovery():
         }
 
         decisions[Decision.RESET] = self.calculate_reset_weight(current_node)
+        decisions[Decision.DO_OUTPUT] = NEG_INFINITY if current_node.is_stable else 1.
 
         decisions = self.softmax_decisions(decisions)
+
+        if print_probs:
+            probs_string = "decision probs:\t"
+            for decision, prob in decisions.items():
+                probs_string += f"{decision}: {prob}\t"
+
+            print(probs_string)
 
         return np.random.choice(list(decisions.keys()), p=list(decisions.values()))
 
@@ -407,16 +422,16 @@ class RandomLtsDiscovery():
         while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
 
             # Check if currently in a frontier state which is not identified
-            # suggested_trace = self.suggest_trace(current_node)
-            # if suggested_trace:
-            #     target_node = self.observation_tree.state_after(current_node, suggested_trace[:-1])
-            #     if (target_node is None) or not target_node.is_complete:
-            #         trace_str = " ".join(str(label) for label in suggested_trace)
-            #         checkpoint(f"TRACE {trace_str}")
-            #         if stop_requested():
-            #             break
-            #         current_node, followed = self.do(current_node, suggested_trace)
-            #         action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
+            suggested_trace = self.suggest_trace(current_node)
+            if suggested_trace:
+                target_node = self.observation_tree.state_after(current_node, suggested_trace[:-1])
+                if (target_node is None) or not target_node.is_complete:
+                    trace_str = " ".join(str(label) for label in suggested_trace)
+                    checkpoint(f"TRACE {trace_str}")
+                    if stop_requested():
+                        break
+                    current_node, followed = self.do(current_node, suggested_trace)
+                    action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
 
             # If not in an unidentified frontier state, choose a random thing to do
             decision = self.calculate_stochastic_current_action(current_node)
@@ -467,8 +482,8 @@ class RandomLtsDiscovery():
 if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
-    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
-    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
     # lts = volpato_tretmans_2_iots()
     # lts = non_deterministic_example()
     sul = LtsRandomSUL(lts)
