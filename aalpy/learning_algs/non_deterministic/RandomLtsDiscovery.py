@@ -291,6 +291,8 @@ class RandomLtsDiscovery():
 
         decisions[Decision.RESET] = 0. if current_node in self.observation_tree.basis else 1.
 
+        decisions = self.softmax_decisions(decisions)
+
         return np.random.choice(list(decisions.keys()), p=list(decisions.values()))
 
     def print_statistics(self) -> None:

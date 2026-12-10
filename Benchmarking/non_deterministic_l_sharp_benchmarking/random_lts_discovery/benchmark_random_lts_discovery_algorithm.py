@@ -113,8 +113,8 @@ BENCHMARK_MODELS = {
     'unstable_sul': unstable_sul,
     'another_stable_example': another_stable_example,
     'tcp': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', 'lts'),
-    'le_3_center': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Center.dot', 'lts'),
-    'le_3_side': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Side.dot', 'lts'),
+    # 'le_3_center': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Center.dot', 'lts'),
+    # 'le_3_side': lambda: load_automaton_from_file(DOT_MODELS_DIR_LTS / 'LE-3Side.dot', 'lts'),
     'CYW43455': lambda: mealy_machine_to_lts(load_automaton_from_file(DOT_MODELS_DIR_BLUETOOTH / 'CYW43455.dot', 'mealy'))
 }
 
