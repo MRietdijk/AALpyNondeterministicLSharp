@@ -959,8 +959,9 @@ class LtsObservationTree:
         frontier_prefix = self.prefix_to_frontier(access_sequence)
         return len(access_sequence) - len(frontier_prefix)
 
-        
-
+    def access_sequences(self, nodes: set[LtsNode]) -> dict[LtsNode, Trace]:
+        return {node: self.get_access_sequence(node) for node in nodes}
+    
 
     def out(self, nodes: set[LtsNode]) -> set[Out]:
         result = set()
@@ -971,5 +972,8 @@ class LtsObservationTree:
         return result
 
     def is_in_frontier(self, node: LtsNode) -> bool:
-        return (node not in self.basis) and (node.parent in self.basis)
+        if node in self.basis:
+            return False
+
+        return (node.parent in self.basis)
 

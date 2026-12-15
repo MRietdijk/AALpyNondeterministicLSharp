@@ -65,7 +65,7 @@ def run_benchmark(iots: Lts, runtime_s: int, visualize_process: bool = False, nr
         learning_algorithm = RandomLtsDiscovery(iots.get_input_alphabet(), sul, iots, 200)
         statistics = run_thread(learning_algorithm, visualize_process, runtime_s)
         overall_experiment_statistics.append(statistics)
-        print(f"Done with experiment {i} in {statistics[RUN_TIME_NAME]} s")
+        print(f"Done with experiment {i} in {statistics[RUN_TIME_NAME]} s, learned {statistics[NR_OF_HYPOTHESIS_STATES_NAME]} hypothesis states")
 
     return format_statistics(overall_experiment_statistics)
 

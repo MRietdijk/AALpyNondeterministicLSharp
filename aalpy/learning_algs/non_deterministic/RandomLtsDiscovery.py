@@ -7,6 +7,7 @@ import numpy as np
 from itertools import combinations
 from sys import maxsize
 from time import sleep
+from collections import defaultdict
 
 
 from aalpy.utils import load_automaton_from_file
@@ -280,10 +281,72 @@ class RandomLtsDiscovery():
             if not witnesses:
                 continue
             if witness[0] == executed_label and witness[1:]:
-                if witness[1:]:
-                    next_witnesses.add(witness[1:])
+                next_witnesses.add(witness[1:])
 
         return next_witnesses
+
+    @staticmethod
+    def candidate_sequence_list(sequences: dict[LtsNode, Trace], executed_label: Label) -> dict[LtsNode, Trace]:
+        next_sequences = {}
+
+        for node, sequence in sequences.items():
+            if not sequence:
+                continue
+            if sequence[0] == executed_label and sequence[1:]:
+                next_sequences[node] = sequence[1:]
+
+        return next_sequences
+
+
+
+    def get_nr_of_identification_witnesses(self, nodes: set[LtsNode]) -> dict[LtsNode, int]:
+        if not nodes.issubset(self.observation_tree.get_frontier()):
+            raise AssertionError(f"Cannot get identification witnesses of non frontier nodes, asking for nodes: {nodes} not subset of {self.observation_tree.get_frontier()}")
+
+
+        nr_of_identification_witnesses_dict = {}
+        for node in nodes:
+            witnesses = self.collect_identification_witnesses(node)
+            if witnesses is None:
+                nr_of_identification_witnesses_dict[node] = 0
+            else:
+                nr_of_identification_witnesses_dict[node] = len(witnesses)
+
+        return nr_of_identification_witnesses_dict
+
+    def head_to_frontier_with_most_witnesses(self, current_node: LtsNode, visualization: bool = False) -> LtsNode:
+        if current_node is not self.observation_tree.root:
+            return current_node
+        
+        frontier = self.observation_tree.get_frontier()
+
+        if not frontier:
+            return current_node
+        
+        access_sequences = self.observation_tree.access_sequences(frontier)
+        nr_of_witnesses = self.get_nr_of_identification_witnesses(frontier)
+
+        if sum(nr_of_witnesses.values()) == 0:
+            return current_node
+
+        while access_sequences:
+            label_with_nr_of_witnesses = defaultdict(int)
+            for node, access_sequence in access_sequences.items():
+                label_with_nr_of_witnesses[access_sequence[0]] += nr_of_witnesses[node]
+
+            current_label = max(label_with_nr_of_witnesses, key=label_with_nr_of_witnesses.get)
+            
+            if visualization:
+                print(f"Trying label: {current_label} from: {current_node.id}")
+            
+            if isinstance(current_label, In):
+                current_node = self.do_input(current_node, current_label)
+            else:
+                current_node, current_label = self.do_output(current_node)
+
+            access_sequences = self.candidate_sequence_list(access_sequences, current_label)
+
+        return current_node
 
     def adaptive_witness_processing(self, current_node: LtsNode, visualization: bool = False) -> LtsNode:
         if not self.observation_tree.is_in_frontier(current_node):
@@ -464,6 +527,7 @@ class RandomLtsDiscovery():
         while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
 
             # Check if currently in a frontier state which is not identified
+            current_node = self.head_to_frontier_with_most_witnesses(current_node, visualize)
             current_node = self.adaptive_witness_processing(current_node, visualize)
 
             if visualize:
@@ -529,9 +593,9 @@ if __name__ == "__main__":
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
     # lts = unstable_sul()
-    # lts = mqtt_broker()
+    lts = mqtt_broker()
     # lts = volpato_tretmans_2_iots()
-    lts = volpato_tretmans_1_iots()
+    # lts = volpato_tretmans_1_iots()
     # lts = non_deterministic_example()
     sul = LtsRandomSUL(lts)
 
