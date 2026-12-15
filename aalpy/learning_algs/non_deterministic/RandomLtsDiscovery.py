@@ -316,6 +316,10 @@ class RandomLtsDiscovery():
         """
         if previous_decision == Decision.RESET:
             return NEG_INFINITY
+
+        if current_node in self.observation_tree.basis:
+            return NEG_INFINITY
+
         return self.observation_tree.frontier_distance(current_node)
         
         
