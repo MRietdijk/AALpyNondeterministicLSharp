@@ -15,8 +15,8 @@ from aalpy.oracles import PerfectKnowledgeLtsOracle
 from aalpy.SULs import LtsRandomSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.utils import save_automaton_to_file
-from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots, non_deterministic_example, mqtt_broker
-from aalpy.automata.Lts import Trace, Out, In
+from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots, non_deterministic_example, mqtt_broker, unstable_sul, volpato_tretmans_1_iots
+from aalpy.automata.Lts import Trace, Out, In, Label
 
 INFINITY = maxsize
 NEG_INFINITY = -INFINITY - 1
@@ -267,29 +267,56 @@ class RandomLtsDiscovery():
         return all_possible_witnesses
         
 
+    @staticmethod
+    def most_common_first_label(witnesses: set[Trace]) -> Label:
+        first_labels = [witness[0] for witness in witnesses]
+        return max(set(first_labels), key=first_labels.count)
 
-    def suggest_trace(self, current_node: LtsNode) -> Trace | None:
-        """
-        If the current node is a frontier node that is not identified yet, we find a witness for the frontier node.
+    @staticmethod
+    def candidate_witness_list(witnesses: set[Trace], executed_label: Label) -> set[Trace]:
+        next_witnesses = set()
+        
+        for witness in witnesses:
+            if not witnesses:
+                continue
+            if witness[0] == executed_label and witness[1:]:
+                if witness[1:]:
+                    next_witnesses.add(witness[1:])
 
-        :param LtsNode current_node: The node which needs to be identified.
-        :return Trace | None: Either a witness for a not yet identified node, or nothing if it is not a frontier node,
-                                or already identified.
-        """
+        return next_witnesses
+
+    def adaptive_witness_processing(self, current_node: LtsNode, visualization: bool = False) -> LtsNode:
         if not self.observation_tree.is_in_frontier(current_node):
-            return None
-
+            return current_node
+        
         witnesses = self.collect_identification_witnesses(current_node)
-
+        
+        if visualization:
+            print(f"The pending witnesses of {current_node.id}, list: {list(witnesses) if witnesses else []}")
+        
         if not witnesses:
-            return None
+            return current_node
+        
 
-        witnesses = list(witnesses)
-        witness_outputs = [Lts.nr_of_outputs(witness) for witness in witnesses]
+        while witnesses:
+            current_label = self.most_common_first_label(witnesses)
 
-        witness_idx = np.argmin(witness_outputs)
+            if visualization:
+                print(f"Trying label: {current_label} from: {current_node.id}")
+            
+            if isinstance(current_label, In):
+                current_node = self.do_input(current_node, current_label)
+            else:
+                current_node, current_label = self.do_output(current_node)
 
-        return witnesses[witness_idx]
+            witnesses = self.candidate_witness_list(witnesses, current_label)
+
+            if visualization:
+                print(f"witnesses left: {witnesses}")
+
+        return current_node
+
+
 
     def do(self, begin_node: LtsNode, trace: Trace) -> tuple[LtsNode, bool]:
         current_node = begin_node
@@ -437,16 +464,7 @@ class RandomLtsDiscovery():
         while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
 
             # Check if currently in a frontier state which is not identified
-            suggested_trace = self.suggest_trace(current_node)
-            if suggested_trace:
-                target_node = self.observation_tree.state_after(current_node, suggested_trace[:-1])
-                if (target_node is None) or not target_node.is_complete:
-                    trace_str = " ".join(str(label) for label in suggested_trace)
-                    checkpoint(f"TRACE {trace_str}")
-                    if stop_requested():
-                        break
-                    current_node, followed = self.do(current_node, suggested_trace)
-                    action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
+            current_node = self.adaptive_witness_processing(current_node, visualize)
 
             if visualize:
                 print(f"previous decision: {previous_decision}")
@@ -510,8 +528,10 @@ if __name__ == "__main__":
 
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
-    lts = mqtt_broker()
+    # lts = unstable_sul()
+    # lts = mqtt_broker()
     # lts = volpato_tretmans_2_iots()
+    lts = volpato_tretmans_1_iots()
     # lts = non_deterministic_example()
     sul = LtsRandomSUL(lts)
 
