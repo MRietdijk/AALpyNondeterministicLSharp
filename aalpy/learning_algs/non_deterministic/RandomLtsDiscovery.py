@@ -15,7 +15,7 @@ from aalpy.oracles import PerfectKnowledgeLtsOracle
 from aalpy.SULs import LtsRandomSUL
 from aalpy.learning_algs.non_deterministic.LtsObservationTree import LtsObservationTree, LtsNode
 from aalpy.utils import save_automaton_to_file
-from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots, non_deterministic_example
+from aalpy.utils.BenchmarkLtsModels import volpato_tretmans_2_iots, non_deterministic_example, mqtt_broker
 from aalpy.automata.Lts import Trace, Out, In
 
 INFINITY = maxsize
@@ -219,13 +219,16 @@ class RandomLtsDiscovery():
         """
         self.stop_requested = True
 
-    def model_is_learned(self):
+    def model_is_learned(self) -> Trace | bool:
         """
         Checks with a PerfectKnowledgeOracle if the current hypothesis is trace equivalent to the SUL.
         """
         try:
             hypothesis = self.observation_tree.build_hypothesis()
-            return self.oracle.find_cex(hypothesis) is None
+            cex = self.oracle.find_cex(hypothesis)
+            if cex is None:
+                return True
+            return cex
         except AssertionError:
             return False
 
@@ -441,8 +444,10 @@ class RandomLtsDiscovery():
                     current_node, followed = self.do(current_node, suggested_trace)
                     action = f"TRACE {trace_str} ({'followed' if followed else 'diverged'})"
 
+            if visualize:
+                print(f"previous decision: {previous_decision}")
             # If not in an unidentified frontier state, choose a random thing to do
-            decision = self.calculate_stochastic_current_action(current_node, previous_decision, True)
+            decision = self.calculate_stochastic_current_action(current_node, previous_decision, visualize)
             previous_decision = decision
 
             chosen_input = choice(self.alphabet) if decision == Decision.DO_INPUT else None
@@ -455,7 +460,9 @@ class RandomLtsDiscovery():
 
 
             # Check if model is already learned
-            if self.model_is_learned():
+
+            cex = self.model_is_learned()
+            if cex == True:
                 model_learned_check_done = True
                 self.statistics[MODEL_IS_LEARNED_NAME] = 1.
                 self.statistics[REQUIRED_OUTPUTS_NAME] = self.statistics[DECISION_OUTPUT_NAME]
@@ -464,6 +471,11 @@ class RandomLtsDiscovery():
                 self.statistics[REQUIRED_NR_OF_TREE_STATES] = self.observation_tree.get_nr_of_states()
                 self.statistics[REQUIRED_RUNTIME] = round(perf_counter() - start - paused_time, 2)
                 break
+            elif visualize and cex == False:
+                print(f"Cannot create a hypothesis yet")
+            elif visualize:
+                print(f"cex: {cex}")
+
 
         # Creating the hypothesis
         if view is not None:
@@ -493,7 +505,8 @@ if __name__ == "__main__":
     DOT_MODELS_DIR_LTS = Path(__file__).resolve().parents[3] / 'DotModels' / 'lts'
 
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
-    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    lts = mqtt_broker()
     # lts = volpato_tretmans_2_iots()
     # lts = non_deterministic_example()
     sul = LtsRandomSUL(lts)
