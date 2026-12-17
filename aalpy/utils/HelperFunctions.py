@@ -2,10 +2,11 @@
 import random
 import string
 from itertools import product
-from collections import defaultdict
+from collections import defaultdict, deque
 from typing import Any, Callable, List
 
 from aalpy import Mdp, MarkovChain, McState, MealyMachine, MooreMachine, Dfa, DfaState
+from aalpy.automata.Lts import Lts
 
 
 def extend_set(list_to_extend: list, new_elements: list) -> list:
@@ -216,7 +217,8 @@ def make_input_complete(automaton: Any, missing_transition_go_to: str = 'self_lo
     """
     from aalpy.base import DeterministicAutomaton
     from aalpy.automata import Dfa, MooreState, MealyMachine, Mdp, StochasticMealyMachine, Onfsm, \
-        DfaState, MealyState, MooreMachine, OnfsmState, MdpState, StochasticMealyState, NDMooreMachine, NDMooreState
+        DfaState, MealyState, MooreMachine, OnfsmState, MdpState, StochasticMealyState, NDMooreMachine, NDMooreState, \
+        Lts, LtsState
 
     assert missing_transition_go_to in {'self_loop', 'sink_state'}
 
@@ -232,7 +234,8 @@ def make_input_complete(automaton: Any, missing_transition_go_to: str = 'self_lo
                             Onfsm: OnfsmState(state_id='sink'),
                             NDMooreMachine: NDMooreState(state_id='sink'),
                             Mdp: MdpState(state_id='sink', output='sink_state'),
-                            StochasticMealyMachine: StochasticMealyState(state_id='sink')}
+                            StochasticMealyMachine: StochasticMealyState(state_id='sink'),
+                            Lts: LtsState(state_id='sink')}
 
     if missing_transition_go_to == 'sink_state':
         sink_state = sink_state_type_dict[automaton.__class__]
@@ -250,6 +253,8 @@ def make_input_complete(automaton: Any, missing_transition_go_to: str = 'self_lo
                 elif isinstance(automaton, (Onfsm, NDMooreMachine)):
                     state.transitions[i].append(('epsilon', target_state) if
                                                 isinstance(automaton, Onfsm) else target_state)
+                elif isinstance(automaton, Lts):
+                    state.transitions.setdefault(i, []).append(target_state)
                 elif isinstance(automaton, Mdp):
                     state.transitions[i].append((target_state, 1.))
                 elif isinstance(automaton, StochasticMealyMachine):
@@ -658,6 +663,36 @@ def mc_from_mdp(mdp: Mdp, input_symbol: Any = None) -> MarkovChain:
     initial_state = state_map[mdp.initial_state.state_id]
     return MarkovChain(initial_state, list(state_map.values()))
 
+def suspension_automaton_from_lts(lts: Any) -> Any:
+    """
+    Converts an IOTS to its suspension automaton Γ(Δ(s)) (Janssen & Tretmans 2019, Def. 2.3 and 6.2): quiescent
+    states get a δ self-loop (deltafication) and the result is determinized by the subset construction. Only reachable
+    subsets become states. Internal transitions are removed: every state is a τ-closed set of states of lts.
+
+    :param Lts lts: LTS to convert, with quiescence implicit.
+    :return SuspensionAutomaton: The suspension automaton, whose traces are the suspension traces of lts.
+    """
+    from aalpy.automata.Lts import LtsState, SuspensionAutomaton
+
+    # Lts.out and Lts.after_states already treat QUIESCENCE as a self-loop on quiescent states, i.e. they act on Δ(s),
+    # and return τ-closed sets, so inputs of the states in such a set are the weakly enabled inputs
+    start = frozenset(lts.state_after(lts.initial_state, []))
+    state_map = {start: LtsState('s0')}
+    queue = deque([start])
+    while queue:
+        states = queue.popleft()
+        labels = set().union(*(s.inputs() for s in states)) | lts.out(set(states))
+        for label in sorted(labels, key=str):
+            successors = frozenset(lts.after_states(set(states), [label]))
+            if not successors:
+                continue
+            if successors not in state_map:
+                state_map[successors] = LtsState(f's{len(state_map)}')
+                queue.append(successors)
+            state_map[states].transitions[label] = [state_map[successors]]
+
+    return SuspensionAutomaton(state_map[start], list(state_map.values()))
+
 def mc_format_to_mdp(data: list) -> list:
     """
     Converts Markov chain formatted data to MDP format by treating it as an MDP with a single input.
@@ -673,3 +708,46 @@ def mc_format_to_mdp(data: list) -> list:
             new_sequence.append(('Input', item))
         augmented_data.append(new_sequence)
     return augmented_data
+
+def mealy_machine_to_lts(mealy_machine: MealyMachine) -> Lts:
+    """
+    Transform a Mealy machine into a labelled transition system (LTS).
+
+    Each Mealy transition ``q --i/o--> q'`` is split into two LTS transitions
+    through a fresh intermediate state: ``q --i--> s --o--> q'``. State s will be
+    input enabled by creating self-loops.
+
+    :param MealyMachine mealy_machine: The Mealy machine to convert.
+    :return Lts: The resulting LTS, containing the original states plus one
+        intermediate state per Mealy transition (|Q| + |Q|·|I| states in total).
+    """
+    from aalpy.automata.Lts import LtsState
+    lts_initial = None
+    lts_dict = {mealy_state: LtsState(mealy_state.state_id) for mealy_state in mealy_machine.states}
+    lts_states: list[LtsState] = [lts_state for lts_state in lts_dict.values()]
+    mealy_machine_inputs = mealy_machine.get_input_alphabet()
+
+    
+    for mealy_state in mealy_machine.states:
+        lts_state = lts_dict[mealy_state]
+
+        if mealy_state is mealy_machine.initial_state:
+            lts_initial = lts_state
+
+        for mealy_input, mealy_successor in mealy_state.transitions.items():
+
+            lts_input_target = LtsState(f"{mealy_state.state_id}_{mealy_input}")
+            for i in mealy_machine_inputs:
+                lts_input_target.add_input(i, lts_input_target)
+            
+            lts_states.append(lts_input_target)
+
+            lts_state.add_input(mealy_input, lts_input_target)
+
+            mealy_output = mealy_state.output_fun[mealy_input]
+            lts_input_target.add_output(mealy_output, lts_dict[mealy_successor])
+
+    assert lts_initial is not None
+
+    return Lts(lts_initial, lts_states)
+
