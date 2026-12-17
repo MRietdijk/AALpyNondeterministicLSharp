@@ -1,0 +1,31 @@
+digraph G {
+    __start0 [label="", shape=none];
+    __start0 -> s0  [label=""];
+
+    s0 [label="s0"];
+    s1 [label="s1"];
+    s2 [label="s2"];
+    s3 [label="s3"];
+    s4 [label="s4"];
+    s5 [label="s5"];
+    s6 [label="s6"];
+
+    s0 -> s1 [label="?a"];
+    s0 -> s2 [label="?a"];
+
+    s1 -> s1 [label="?a"];
+    s1 -> s3 [label="!x"];
+
+    s2 -> s4 [label="?a"];
+
+    s3 -> s3 [label="?a"];
+    s3 -> s5 [label="!x"];
+
+    s4 -> s4 [label="?a"];
+    s4 -> s6 [label="!x"];
+
+    s5 -> s5 [label="?a"];
+
+    s6 -> s6 [label="?a"];
+    s6 -> s5 [label="!y"];
+}

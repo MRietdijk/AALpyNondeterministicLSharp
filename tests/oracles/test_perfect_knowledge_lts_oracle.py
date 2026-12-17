@@ -2,7 +2,7 @@ import unittest
 
 from aalpy.automata.Lts import Lts, SuspensionAutomaton, In, Out, QUIESCENCE
 from aalpy.oracles import PerfectKnowledgeLtsOracle
-from aalpy.SULs import LtsSUL
+from aalpy.SULs import LtsCompleteSUL
 
 
 def coffee_machine():
@@ -41,7 +41,7 @@ def coffee_machine_sa_wrong_quiescence():
 
 def make_oracle():
     model = coffee_machine()
-    return PerfectKnowledgeLtsOracle(model.get_input_alphabet(), LtsSUL(model), model)
+    return PerfectKnowledgeLtsOracle(model.get_input_alphabet(), LtsCompleteSUL(model), model)
 
 
 class LtsQuiescenceTests(unittest.TestCase):
@@ -82,8 +82,8 @@ class PerfectKnowledgeLtsOracleTests(unittest.TestCase):
         self.assertEqual(make_oracle().find_cex(coffee_machine_sa_without_tea()), [In('coin'), Out('tea')])
 
     def test_wrong_quiescence_target(self):
-        self.assertEqual(make_oracle().find_cex(coffee_machine_sa_wrong_quiescence()),
-                         [In('coin'), Out('tea'), QUIESCENCE, Out('coffee')])
+        self.assertIn(make_oracle().find_cex(coffee_machine_sa_wrong_quiescence()),
+                         [[In('coin'), Out('tea'), QUIESCENCE, Out('coffee')], [In('coin'), Out('tea'), QUIESCENCE, Out('tea')]])
 
 
 if __name__ == '__main__':

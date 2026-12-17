@@ -6,7 +6,7 @@ from random import choice
 from aalpy.automata import LtsState, SuspensionAutomaton, In, Out, QUIESCENCE
 from aalpy.automata.Lts import Label, Trace
 from aalpy.base import Oracle
-from aalpy.SULs import LtsSUL
+from aalpy.SULs import LtsCompleteSUL
 
 PROMOTION_NAME                  = "promotion"
 INPUT_EXTENSION_NAME            = "input_extension"
@@ -41,6 +41,7 @@ class LtsNode:
         self.incomming_transition_label = incomming_transition_label
         self.is_complete:bool = is_complete
         self.is_stable = is_stable
+        self.state_visits = 0
 
     def extend_and_get(self, label: Label) -> 'LtsNode':
         """
@@ -158,6 +159,12 @@ class LtsNode:
         """
         return self.get_witness(node) != None
 
+    def add_state_visit(self):
+        self.state_visits += 1
+
+    def nr_of_state_visits(self):
+        return self.state_visits
+
     def __repr__(self):
         """
         The representation string for a node.
@@ -170,12 +177,12 @@ class LtsNode:
 
 class LtsObservationTree:
 
-    def __init__(self, input_labels: set[In], sul: LtsSUL, oracle: Oracle) -> None:
+    def __init__(self, input_labels: set[In], sul: LtsCompleteSUL, oracle: Oracle) -> None:
         """
         The constructor of the LTS observation tree.
 
         :param set[In] input_labels: The set of available input labels to query the SUL with.
-        :param LtsSUL sul: The System Under Learning object to query the LTS with output queries.
+        :param LtsCompleteSUL sul: The System Under Learning object to query the LTS with output queries.
         :param Oracle oracle: The oracle object to make equivalence queries with. 
         """
         self.sul = sul
@@ -197,13 +204,24 @@ class LtsObservationTree:
 
         self.state_to_tree_node: dict[LtsState, LtsNode] = dict()
 
-    def __get_nr_of_states(self) -> int:
+    def get_nr_of_states(self, max_depth: int | None = None) -> int:
         """
         Returns the number of states in the tree.
 
+        :param int | None max_depth: If given, only states with a depth of at most max_depth are counted.
         :return int: The number of states in the tree.
         """
-        return self.root.get_nr_of_successors()
+        if max_depth is None:
+            return self.root.get_nr_of_successors()
+
+        count = 0
+        level = [self.root]
+        for _ in range(max_depth + 1):
+            if not level:
+                break
+            count += len(level)
+            level = [child for node in level for child in node.successors.values() if child is not node]
+        return count
 
     def get_current_stats(self) -> dict[str, int|float]:
         """
@@ -217,7 +235,7 @@ class LtsObservationTree:
 
         new_statistics['output_query_calls'] = self.sul.num_queries
         new_statistics['equivalence_query_calls'] = self.oracle.num_queries
-        new_statistics['nr_of_tree_states'] = self.__get_nr_of_states()
+        new_statistics['nr_of_tree_states'] = self.get_nr_of_states()
         new_statistics['nr_of_hypothesis_states'] = len(hypothesis.states)
 
         return new_statistics
@@ -280,28 +298,56 @@ class LtsObservationTree:
 
         return frontier_nodes - self.basis
 
-    def to_dot(self, highlight: set[LtsNode] | None = None) -> str:
+    def get_frontier_depth(self) -> int:
+        """
+        Returns the depth of the deepest frontier node, or 0 if there is no frontier yet.
+
+        :return int: The maximal length of the access sequence of a frontier node.
+        """
+        return max((len(self.get_access_sequence(node)) for node in self.get_frontier()), default=0)
+
+    def to_dot(self, highlight: set[LtsNode] | None = None, max_depth: int | None = None) -> str:
         """
         Returns the observation tree as a Graphviz dot string. Nodes are named t_<id> after their node id,
         complete nodes are marked with ✓, basis nodes are bold, frontier nodes dashed and highlighted nodes filled.
 
+        If max_depth is given, nodes deeper than max_depth are not drawn. Every subtree that is cut off is replaced by
+        a grey placeholder node labelled '… (n)', where n is the number of hidden nodes. A placeholder is highlighted
+        when it hides a highlighted node.
+
         :param set[LtsNode] highlight: The set of states to highlight as filled in the dot visualization.
+        :param int | None max_depth: The maximal depth of drawn nodes, or None to draw the whole tree.
         :return str: The dot script as a string.
         """
         highlight = highlight or set()
         frontier = self.get_frontier()
 
         names: dict[LtsNode, str] = {self.root: f"t_{self.root.id}"}
+        depth: dict[LtsNode, int] = {self.root: 0}
         order = [self.root]
+        cut_off: list[LtsNode] = []
         queue = deque([self.root])
         while queue:
             node = queue.popleft()
             for label in sorted(node.successors, key=str):
                 child = node.successors[label]
-                if child not in names:
-                    names[child] = f"t_{child.id}"
-                    order.append(child)
-                    queue.append(child)
+                if child in names:
+                    continue
+                if max_depth is not None and depth[node] >= max_depth:
+                    cut_off.append(child)
+                    continue
+                names[child] = f"t_{child.id}"
+                depth[child] = depth[node] + 1
+                order.append(child)
+                queue.append(child)
+
+        # Every highlighted node together with its ancestors, so a placeholder hiding a highlighted node can be found.
+        highlighted_paths: set[LtsNode] = set()
+        for node in highlight:
+            current: LtsNode | None = node
+            while current is not None and current not in highlighted_paths:
+                highlighted_paths.add(current)
+                current = current.parent
 
         def escape(text: str) -> str:
             return text.replace('\\', '\\\\').replace('"', '\\"')
@@ -322,10 +368,19 @@ class LtsObservationTree:
                 attributes.append(f'style="{",".join(styles)}"')
             lines.append(f'    {names[node]} [{", ".join(attributes)}];')
 
+        for child in cut_off:
+            attributes = [f'label="… ({child.get_nr_of_successors()})"', 'shape=box', 'color=grey', 'fontcolor=grey']
+            if child in highlighted_paths:
+                attributes += ['style="dashed,filled"', 'fillcolor="lightblue"']
+            else:
+                attributes.append('style=dashed')
+            lines.append(f'    p_{child.id} [{", ".join(attributes)}];')
+
         for node in order:
             for label in sorted(node.successors, key=str):
                 child = node.successors[label]
-                lines.append(f'    {names[node]} -> {names[child]} [label="{escape(str(label))}"];')
+                target = names.get(child, f"p_{child.id}")
+                lines.append(f'    {names[node]} -> {target} [label="{escape(str(label))}"];')
 
         lines.append("}")
         return "\n".join(lines) + "\n"
@@ -558,11 +613,15 @@ class LtsObservationTree:
 
         return fired
 
-    def build_hypothesis(self) -> SuspensionAutomaton:
+    def build_hypothesis(self, random_frontier_merges: bool = False, allow_partial: bool = False) -> SuspensionAutomaton:
         """
         Builds the hypothesis from the structure of the tree. Can only be done if all basis nodes are input enabled and
         all frontier nodes are identified.
 
+        :param bool random_frontier_merges: A bool to indicate if in the construction of the hypothesis, basis states may randomly selected
+                                            from the candidate sets of the frontier states.
+        :param bool allow_partial: If True, input transitions which are not yet enabled in a basis node are left out of the
+                                   hypothesis instead of raising an AssertionError.
         :return SuspensionAutomaton: The hypothesis resulting from the tree as an suspension automaton.
         """
         tree_node_to_state: dict[LtsNode, LtsState] = dict()
@@ -575,13 +634,16 @@ class LtsObservationTree:
                 successor = basis_node.get_successor(label)
 
                 if successor is None:
+                    if allow_partial:
+                        continue
                     raise AssertionError(f"Not all basis states are input-enabled: {label} is not enabled in {basis_node.id}")
 
                 if successor not in self.basis:
-                    identifier = self.find_identifier(successor)
-                    if identifier is None:
+                    candidate_set = self.find_candidates(successor)
+                    if (not random_frontier_merges) and (len(candidate_set) != 1):
                         raise AssertionError(f"Frontier node {successor.id} is not identified with a unique basis node")
-                    successor = identifier
+
+                    successor = choice(list(candidate_set))
 
                 state.transitions[label] = [tree_node_to_state[successor]]
 
@@ -756,3 +818,7 @@ class LtsObservationTree:
             self.insert_observation(counter_example)
 
         return False
+
+    def reset_basis(self):
+        """Resets the basis to only include the tree root."""
+        self.basis = {self.root}

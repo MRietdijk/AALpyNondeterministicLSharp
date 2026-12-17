@@ -83,6 +83,15 @@ class LtsState(AutomatonState, Generic[InputType, OutputType]):
     def successor_states(self, label: TransitionLabel) -> list['LtsState[InputType, OutputType]']:
         return self.transitions.get(label, [])
 
+    def tau_closure(self) -> set['LtsState[InputType, OutputType]']:
+        next_nodes = self.transitions.get(TAU, [])
+        if next_nodes:
+            nodes_set = set()
+            for node in next_nodes:
+                nodes_set |= node.tau_closure()
+            return nodes_set
+        return {self}
+
     def add_input(self, inp: InputType, target: 'LtsState[InputType, OutputType]') -> None:
         self.transitions.setdefault(In(inp), []).append(target)
 
@@ -104,14 +113,13 @@ class Lts(Automaton[LtsState[InputType, OutputType]]):
 
     def __init__(self, initial_state: LtsState[InputType, OutputType], states: list[LtsState[InputType, OutputType]]) -> None:
         super().__init__(initial_state, states)
-        self.current_states: set[LtsState[InputType, OutputType]] = {initial_state}
 
     def reset_to_initial(self) -> None:
         """
         Resets the set of current states to the initial state.
         """
         super().reset_to_initial()
-        self.current_states = {self.initial_state}
+        self.current_state = choice(list(self.initial_state.tau_closure()))
 
     def step(self, letter: In[InputType] | None) -> Out[OutputType] | Out[Quiescence] | None:
         """
@@ -122,17 +130,17 @@ class Lts(Automaton[LtsState[InputType, OutputType]]):
         quiescent and it is picked).
         Internal transitions are taken silently, before and after the input or output.
         """
+            
         if letter is not None:
-            targets = self.after([letter])
-            if not targets:
-                state_ids = ', '.join(str(state.state_id) for state in self.current_states)
-                raise ValueError(f"input {letter} is not enabled in {{{state_ids}}}")
-            self.current_states = targets
+            target = choice(self.current_state.transitions[letter])
+            if not target:
+                raise ValueError(f"input {letter} is not enabled in {self.current_state.state_id}")
+            self.current_state = target
             return None
 
-        output = choice(list(self.out(self.current_states)))
+        output = choice(list(self._enabled_outputs(self.current_state)))
 
-        self.current_states = self.after([output])
+        self.current_state = choice(list(choice(self._successors(self.current_state, output)).tau_closure()))
 
         return output
 
@@ -218,14 +226,7 @@ class Lts(Automaton[LtsState[InputType, OutputType]]):
             current = self.tau_closure({successor for state in current for successor in self._successors(state, label)})
 
         return current
-
-    def after(self, trace: Trace) -> set[LtsState[InputType, OutputType]]:
-        """
-        Returns the set of states the LTS can end up in from its current states after the trace. The current states
-        are not changed.
-        """
-        return self.after_states(self.current_states, trace)
-
+    
     def state_after(self, state: LtsState[InputType, OutputType], trace: Trace) -> set[LtsState[InputType, OutputType]]:
         """
         Given a state in the LTS and a trace, we return the set of states were
