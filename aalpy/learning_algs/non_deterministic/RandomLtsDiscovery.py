@@ -1,5 +1,5 @@
 # A learning algorithm which discovers an LTS by randomly choosing between the actions 'try output', 'try input' and 'stop discovering'.
-from enum import StrEnum, auto
+from enum import Enum
 from random import choice
 from time import perf_counter
 from pathlib import Path
@@ -38,10 +38,13 @@ REQUIRED_RUNTIME                = "required_runtime"
 
 
 
-class Decision(StrEnum):
-    DO_OUTPUT = auto()
-    DO_INPUT = auto()
-    RESET = auto()
+class Decision(str, Enum):
+    DO_OUTPUT = "do_output"
+    DO_INPUT = "do_input"
+    RESET = "reset"
+
+    def __str__(self) -> str:
+        return self.value
 
 class RandomLtsDiscovery():
     """
@@ -439,7 +442,7 @@ class RandomLtsDiscovery():
         width = key_w + val_w + 3
 
         print(f"┌{'─' * (width + 2)}┐")
-        print(f"│ {"Random Lts Discovery".center(width)} │")
+        print(f"│ {'Random Lts Discovery'.center(width)} │")
         print(f"├{'─' * (width + 2)}┤")
         for k, v in rows:
             print(f"│ {k.ljust(key_w)} : {v.rjust(val_w)} │")
