@@ -1,0 +1,22 @@
+digraph learnedModel {
+s0 [label="s0"];
+s1 [label="s1"];
+s0 -> s0 [label="length_req/BTLE|BTLE_CTRL|BTLE_DATA|LL_LENGTH_RSP"];
+s0 -> s0 [label="length_req/Empty"];
+s0 -> s0 [label="length_rsp/BTLE|BTLE_CTRL|BTLE_DATA|LL_REJECT_EXT_IND"];
+s0 -> s0 [label="feature_rsp/BTLE|BTLE_CTRL|BTLE_DATA|LL_REJECT_IND"];
+s0 -> s0 [label="feature_req/BTLE|BTLE_CTRL|BTLE_DATA|LL_FEATURE_RSP"];
+s0 -> s1 [label="version_req/BTLE|BTLE_CTRL|BTLE_DATA|LL_VERSION_IND"];
+s0 -> s1 [label="version_req/BTLE|BTLE_DATA"];
+s0 -> s0 [label="mtu_req/ATT_Exchange_MTU_Response|ATT_Hdr|BTLE|BTLE_DATA|L2CAP_Hdr"];
+s0 -> s0 [label="pairing_req/BTLE|BTLE_DATA|L2CAP_Hdr|SM_Hdr|SM_Pairing_Response"];
+s1 -> s1 [label="length_req/BTLE|BTLE_CTRL|BTLE_DATA|LL_LENGTH_RSP"];
+s1 -> s1 [label="length_rsp/BTLE|BTLE_CTRL|BTLE_DATA|LL_REJECT_EXT_IND"];
+s1 -> s1 [label="feature_rsp/BTLE|BTLE_CTRL|BTLE_DATA|LL_REJECT_IND"];
+s1 -> s1 [label="feature_req/BTLE|BTLE_CTRL|BTLE_DATA|LL_FEATURE_RSP"];
+s1 -> s1 [label="version_req/BTLE|BTLE_DATA"];
+s1 -> s1 [label="mtu_req/ATT_Exchange_MTU_Response|ATT_Hdr|BTLE|BTLE_DATA|L2CAP_Hdr"];
+s1 -> s1 [label="pairing_req/BTLE|BTLE_DATA|L2CAP_Hdr|SM_Hdr|SM_Pairing_Response"];
+__start0 [shape=none, label=""];
+__start0 -> s0 [label=""];
+}

@@ -45,6 +45,7 @@ class LtsNode:
         self.is_complete:bool = is_complete
         self.is_stable = is_stable
         self.node_out_steps = 0
+        self.node_input_steps = 0
         self.witness_list: dict[LtsNode, set[Trace]] = defaultdict(set)
 
     def extend_and_get(self, label: Label) -> 'LtsNode':
@@ -97,6 +98,9 @@ class LtsNode:
         if label not in self.successors:
             return None
         return self.successors[label]
+
+    def nr_of_state_visits(self) -> int:
+        return self.node_input_steps + self.node_out_steps
 
     def outputs(self) -> set[Out]:
         """
@@ -176,6 +180,15 @@ class LtsNode:
 
     def nr_of_node_out_steps(self):
         return self.node_out_steps
+
+    def add_node_input_step(self):
+        self.node_input_steps += 1
+
+    def nr_of_node_input_steps(self):
+        return self.node_input_steps
+
+    def nr_of_node_steps(self):
+        return self.node_input_steps + self.node_out_steps
 
     def nr_of_predecessors(self):
         if not self.parent:
@@ -538,6 +551,7 @@ class LtsObservationTree:
             if all(apartness_dict.values()):
                 self.basis.add(frontier_node)
                 self.statistics[PROMOTION_NAME] += 1
+                print(f"did a promotion, now on {len(self.basis)} states")
                 fired = True
 
         return fired
@@ -926,6 +940,13 @@ class LtsObservationTree:
 
         return frontier_nodes
 
+    def max_frontier_distance(self) -> int:
+        frontier = self.get_frontier()
+        distances = []
+        for node in frontier:
+            distances.append(node.nr_of_predecessors())
+
+        return max(distances)
 
 
     def frontier_distance(self, node: LtsNode) -> int:

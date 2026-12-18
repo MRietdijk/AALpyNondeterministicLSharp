@@ -1,13 +1,11 @@
 # A learning algorithm which discovers an LTS by randomly choosing between the actions 'try output', 'try input' and 'stop discovering'.
 from enum import StrEnum, auto
-from random import choice, sample
+from random import choice
 from time import perf_counter
 from pathlib import Path
 import numpy as np
 from itertools import combinations
 from sys import maxsize
-from time import sleep
-from collections import defaultdict
 
 
 from aalpy.utils import load_automaton_from_file
@@ -44,7 +42,6 @@ class Decision(StrEnum):
     DO_OUTPUT = auto()
     DO_INPUT = auto()
     RESET = auto()
-    DO_PROMOTION = auto()
 
 class RandomLtsDiscovery():
     """
@@ -96,6 +93,8 @@ class RandomLtsDiscovery():
         """
         Requests one output from the sul via an output query. If the current node then has more node_out_steps then 'out_steps_before_complete'
         we mark that node complete. If the node was complete, but an additional output has been found, we do a reset of the basis.
+        If the node has just become complete, the promotion rule is applied, since completeness can make frontier nodes apart
+        from basis nodes.
 
         :param LtsNode current_node: The current node where we request an output for.
         :return tuple[LtsNode, Out]: A tuple with as first element the successor of the current node, and as second element the output label of
@@ -103,18 +102,24 @@ class RandomLtsDiscovery():
         """
         self.statistics[DECISION_OUTPUT_NAME] += 1
         output = self.sul.query()
+
+        # Checks if the current node was already complete, while another output is found.
+        # If this is the case, the basis is not valid anymore, and we do a reset of the basis.
+        was_complete = current_node.is_complete
         current_node.add_node_out_step()
         if self.out_steps_before_complete <= current_node.nr_of_node_out_steps():
             current_node.mark_complete()
 
-        # Checks if the current node is already complete, while another output is found.
-        # If this is the case, the basis is not valid anymore, and we do a reset of the basis.
-        if current_node.is_complete and (output not in current_node.outputs()):
+        if was_complete and (output not in current_node.outputs()):
             self.statistics[BASIS_RESET_NAME] += 1
             self.observation_tree.reset_basis()
 
+        next_node = current_node.extend_and_get(output)
 
-        return current_node.extend_and_get(output), output
+        if not was_complete and current_node.is_complete:
+            self.do_promotion()
+
+        return next_node, output
 
     def do_input(self, current_node: LtsNode, input_label: In) -> LtsNode:
         """
@@ -126,6 +131,7 @@ class RandomLtsDiscovery():
         """
         self.statistics[DECISION_INPUT_NAME] += 1
         self.sul.step(input_label)
+        current_node.add_node_input_step()
         return current_node.extend_and_get(input_label)
 
     def do_reset(self):
@@ -135,7 +141,16 @@ class RandomLtsDiscovery():
         self.statistics[DECISION_RESET_NAME] += 1
         self.sul.pre()
 
-    def do_action(self, current_node: LtsNode, decision: Decision, chosen_input: In | None = None) -> tuple[LtsNode, str]:
+    def do_promotion(self) -> None:
+        """
+        Applies the promotion rule on the observation tree until nothing is promoted anymore. A promotion creates new frontier
+        nodes, which may already be apart from all basis nodes.
+        """
+        while self.observation_tree.promotion_rule():
+            pass
+        self.statistics[DECISION_PROMOTION_NAME] += 1
+
+    def do_action(self, current_node: LtsNode, decision: Decision, chosen_input: In | None = None) -> tuple[LtsNode, Label | Decision]:
         """
         Gets an action:
         - DO_INPUT: Does one input from the current state
@@ -147,26 +162,21 @@ class RandomLtsDiscovery():
         :param LtsNode current_node: The current to do the action from.
         :param Decision decision: The decision made.
         :param In | None chosen_input: The input to do for DO_INPUT, or None to pick a random one.
-        :return tuple[LtsNode, str]: The next node for the next decision, and a short description of the action taken.
+        :return tuple[LtsNode, Label | Decision]: The next node for the next decision, and the executed step: the input,
+                                                  the observed output, or Decision.RESET.
         """
         match decision:
             case Decision.DO_INPUT:
                 if chosen_input is None:
                     chosen_input = choice(self.alphabet)
-                next_node = self.do_input(current_node, chosen_input)
-                return next_node, f"INPUT {chosen_input}"
+                return self.do_input(current_node, chosen_input), chosen_input
             case Decision.DO_OUTPUT:
-                next_node, output = self.do_output(current_node)
-                return next_node, f"OUTPUT {output}"
+                return self.do_output(current_node)
             case Decision.RESET:
                 self.do_reset()
-                return self.observation_tree.root, "RESET"
-            case Decision.DO_PROMOTION:
-                self.observation_tree.promotion_rule()
-                self.statistics[DECISION_PROMOTION_NAME] += 1
-                return current_node, "PROMOTION"
+                return self.observation_tree.root, Decision.RESET
             case _:
-                raise ValueError("Decision not implemented.")      
+                raise ValueError("Decision not implemented.")
 
     def _current_hypothesis(self) -> SuspensionAutomaton:
         """
@@ -269,115 +279,85 @@ class RandomLtsDiscovery():
         
 
     @staticmethod
-    def most_common_first_label(witnesses: set[Trace]) -> Label:
-        first_labels = [witness[0] for witness in witnesses]
+    def most_common_first_label(sequences: list[Trace]) -> Label:
+        """
+        Returns the label that most sequences start with.
+
+        :param list[Trace] sequences: A non-empty list of non-empty sequences.
+        :return Label: The most frequent first label.
+        """
+        first_labels = [sequence[0] for sequence in sequences]
         return max(set(first_labels), key=first_labels.count)
 
     @staticmethod
-    def candidate_witness_list(witnesses: set[Trace], executed_label: Label) -> set[Trace]:
-        next_witnesses = set()
-        
-        for witness in witnesses:
+    def update_ssl(ssl: list[Trace], step: Label) -> list[Trace]:
+        """
+        Keeps the separating sequences that start with the executed step, without that first step.
+        Sequences that are executed completely are removed.
+
+        :param list[Trace] ssl: The current separating sequence list.
+        :param Label step: The label that has just been executed (for an output: the observed output).
+        :return list[Trace]: The separating sequence list after the step.
+        """
+        return [sequence[1:] for sequence in ssl if sequence[0] == step and sequence[1:]]
+
+    def calculate_new_ssl(self) -> list[Trace]:
+        """
+        Calculates the separating sequence list from the root: for every frontier node, its access sequence followed by
+        every witness that can separate two of its candidate basis nodes. The list can contain duplicates across frontier
+        nodes, such that a label which starts more separating sequences gets a higher weight.
+
+        :return list[Trace]: The new separating sequence list.
+        """
+        ssl = []
+        for frontier_node in self.observation_tree.get_frontier():
+            witnesses = self.collect_identification_witnesses(frontier_node)
             if not witnesses:
                 continue
-            if witness[0] == executed_label and witness[1:]:
-                next_witnesses.add(witness[1:])
+            access_sequence = self.observation_tree.get_access_sequence(frontier_node)
+            ssl.extend(access_sequence + witness for witness in witnesses)
 
-        return next_witnesses
+        return ssl
 
     @staticmethod
-    def candidate_sequence_list(sequences: dict[LtsNode, Trace], executed_label: Label) -> dict[LtsNode, Trace]:
-        next_sequences = {}
+    def update_twins(twins: set[LtsNode] | None, step: Label) -> set[LtsNode] | None:
+        """
+        Moves every twin along the executed step. The twin of a candidate basis node b is the node b·p, where p is the path
+        walked since the frontier node. A twin is dropped when the step is an output and the twin is complete without
+        that output: then its candidate is apart from the frontier node. If a twin cannot follow the step without being
+        apart, the twins can never become empty on this walk anymore, so tracking stops (None is returned).
 
-        for node, sequence in sequences.items():
-            if not sequence:
+        :param set[LtsNode] | None twins: The current twins, or None if not tracking.
+        :param Label step: The label that has just been executed (for an output: the observed output).
+        :return set[LtsNode] | None: The twins after the step, or None if not tracking.
+        """
+        if twins is None:
+            return None
+
+        new_twins = set()
+        for twin in twins:
+            if twin.is_enabled(step):
+                new_twins.add(twin.successors[step])
+            elif isinstance(step, Out) and twin.is_complete:
                 continue
-            if sequence[0] == executed_label and sequence[1:]:
-                next_sequences[node] = sequence[1:]
-
-        return next_sequences
-
-
-
-    def get_nr_of_identification_witnesses(self, nodes: set[LtsNode]) -> dict[LtsNode, int]:
-        if not nodes.issubset(self.observation_tree.get_frontier()):
-            raise AssertionError(f"Cannot get identification witnesses of non frontier nodes, asking for nodes: {nodes} not subset of {self.observation_tree.get_frontier()}")
-
-
-        nr_of_identification_witnesses_dict = {}
-        for node in nodes:
-            witnesses = self.collect_identification_witnesses(node)
-            if witnesses is None:
-                nr_of_identification_witnesses_dict[node] = 0
             else:
-                nr_of_identification_witnesses_dict[node] = len(witnesses)
+                return None
 
-        return nr_of_identification_witnesses_dict
+        return new_twins
 
-    def head_to_frontier_with_most_witnesses(self, current_node: LtsNode, visualization: bool = False) -> LtsNode:
-        if current_node is not self.observation_tree.root:
-            return current_node
-        
-        frontier = self.observation_tree.get_frontier()
+    def do_separating_sequence_step(self, current_node: LtsNode, ssl: list[Trace]) -> tuple[LtsNode, Label]:
+        """
+        Performs the most frequent first label of the separating sequence list. For an output label an output query is
+        done, which may result in another output.
 
-        if not frontier:
-            return current_node
-        
-        access_sequences = self.observation_tree.access_sequences(frontier)
-        nr_of_witnesses = self.get_nr_of_identification_witnesses(frontier)
-
-        if sum(nr_of_witnesses.values()) == 0:
-            return current_node
-
-        while access_sequences:
-            label_with_nr_of_witnesses = defaultdict(int)
-            for node, access_sequence in access_sequences.items():
-                label_with_nr_of_witnesses[access_sequence[0]] += nr_of_witnesses[node]
-
-            current_label = max(label_with_nr_of_witnesses, key=label_with_nr_of_witnesses.get)
-            
-            if visualization:
-                print(f"Trying label: {current_label} from: {current_node.id}")
-            
-            if isinstance(current_label, In):
-                current_node = self.do_input(current_node, current_label)
-            else:
-                current_node, current_label = self.do_output(current_node)
-
-            access_sequences = self.candidate_sequence_list(access_sequences, current_label)
-
-        return current_node
-
-    def adaptive_witness_processing(self, current_node: LtsNode, visualization: bool = False) -> LtsNode:
-        if not self.observation_tree.is_in_frontier(current_node):
-            return current_node
-        
-        witnesses = self.collect_identification_witnesses(current_node)
-        
-        if visualization:
-            print(f"The pending witnesses of {current_node.id}, list: {list(witnesses) if witnesses else []}")
-        
-        if not witnesses:
-            return current_node
-        
-
-        while witnesses:
-            current_label = self.most_common_first_label(witnesses)
-
-            if visualization:
-                print(f"Trying label: {current_label} from: {current_node.id}")
-            
-            if isinstance(current_label, In):
-                current_node = self.do_input(current_node, current_label)
-            else:
-                current_node, current_label = self.do_output(current_node)
-
-            witnesses = self.candidate_witness_list(witnesses, current_label)
-
-            if visualization:
-                print(f"witnesses left: {witnesses}")
-
-        return current_node
+        :param LtsNode current_node: The node to do the step from.
+        :param list[Trace] ssl: The non-empty separating sequence list.
+        :return tuple[LtsNode, Label]: The next node and the executed label (for an output: the observed output).
+        """
+        step = self.most_common_first_label(ssl)
+        if isinstance(step, In):
+            return self.do_input(current_node, step), step
+        return self.do_output(current_node)
 
 
 
@@ -397,7 +377,7 @@ class RandomLtsDiscovery():
 
         return current_node, True
 
-    def calculate_reset_weight(self, current_node: LtsNode, previous_decision: Decision) -> int:
+    def calculate_reset_weight(self, current_node: LtsNode, previous_decision: Decision | None) -> int:
         """
         Calculates the weight for choosing to now reset.
 
@@ -414,7 +394,7 @@ class RandomLtsDiscovery():
         
         
         
-    def calculate_stochastic_current_action(self, current_node: LtsNode, previous_decision: Decision, print_probs: int = False) -> Decision:
+    def calculate_stochastic_current_action(self, current_node: LtsNode, previous_decision: Decision | None, print_probs: bool = False) -> Decision:
         """
         Calculates the local best policy action to do with current information
 
@@ -423,7 +403,6 @@ class RandomLtsDiscovery():
         decisions = {
             Decision.DO_INPUT: 1.,
             Decision.DO_OUTPUT: 1.,
-            Decision.DO_PROMOTION: 1.,
             Decision.RESET: 1.,
         }
 
@@ -431,9 +410,6 @@ class RandomLtsDiscovery():
 
         # A stable node can only have quiescence as an output. Therefore we do not need to do an output query in a stable state.
         decisions[Decision.DO_OUTPUT] = NEG_INFINITY if current_node.is_stable else 1.
-
-        # Doing a promotion rule after a promotion rule does nothing
-        decisions[Decision.DO_PROMOTION] = NEG_INFINITY if previous_decision == Decision.DO_PROMOTION else 1.
 
         decisions = self.softmax_decisions(decisions)
 
@@ -523,25 +499,48 @@ class RandomLtsDiscovery():
 
         # The actual overall loop of the algorithm
         model_learned_check_done = False
-        previous_decision = Decision.DO_PROMOTION
+        previous_decision: Decision | None = None
+        # The twins of the candidates of the last visited frontier node, or None if not tracking (see update_twins).
+        twins: set[LtsNode] | None = None
+        # The separating sequence list: the sequences from the current node that can still separate candidates.
+        ssl: list[Trace] = []
         while not stop_requested() and (max_steps is None or int(self.statistics[NR_OF_STEPS]) < max_steps):
 
-            # Check if currently in a frontier state which is not identified
-            current_node = self.head_to_frontier_with_most_witnesses(current_node, visualize)
-            current_node = self.adaptive_witness_processing(current_node, visualize)
+            # All candidates of the last frontier node turned out apart from it, so it can be promoted.
+            if twins is not None and len(twins) == 0:
+                checkpoint("PROMOTION")
+                if stop_requested():
+                    break
+                self.do_promotion()
+                twins = None
 
-            if visualize:
-                print(f"previous decision: {previous_decision}")
-            # If not in an unidentified frontier state, choose a random thing to do
-            decision = self.calculate_stochastic_current_action(current_node, previous_decision, visualize)
-            previous_decision = decision
+            # Arrived at a frontier node: its candidate basis nodes are the starting twins.
+            if self.observation_tree.is_in_frontier(current_node):
+                twins = self.observation_tree.find_candidates(current_node)
 
-            chosen_input = choice(self.alphabet) if decision == Decision.DO_INPUT else None
-            checkpoint(f"{decision}" + (f" {chosen_input}" if chosen_input is not None else ""))
-            if stop_requested():
-                break
-            current_node, action = self.do_action(current_node, decision, chosen_input)
+            if ssl:
+                checkpoint(f"SSL {self.most_common_first_label(ssl)}")
+                if stop_requested():
+                    break
+                current_node, step = self.do_separating_sequence_step(current_node, ssl)
+                ssl = self.update_ssl(ssl, step)
+                previous_decision = None
+            else:
+                decision = self.calculate_stochastic_current_action(current_node, previous_decision, visualize)
+                previous_decision = decision
+                chosen_input = choice(self.alphabet) if decision == Decision.DO_INPUT else None
+                checkpoint(f"{decision}" + (f" {chosen_input}" if chosen_input is not None else ""))
+                if stop_requested():
+                    break
+                current_node, step = self.do_action(current_node, decision, chosen_input)
 
+            if isinstance(step, Decision):  # only RESET is returned as a Decision
+                twins = None
+                ssl = self.calculate_new_ssl()
+            else:
+                twins = self.update_twins(twins, step)
+
+            action = str(step)
             self.statistics[NR_OF_STEPS] += 1
 
 
@@ -592,8 +591,9 @@ if __name__ == "__main__":
 
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'coffeeTeaMachine.dot', automaton_type='lts')
     # lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'TCP.dot', automaton_type='lts')
+    lts = load_automaton_from_file(DOT_MODELS_DIR_LTS / 'APOLLO3BLUE.dot', automaton_type='lts')
     # lts = unstable_sul()
-    lts = mqtt_broker()
+    # lts = mqtt_broker()
     # lts = volpato_tretmans_2_iots()
     # lts = volpato_tretmans_1_iots()
     # lts = non_deterministic_example()
@@ -601,4 +601,4 @@ if __name__ == "__main__":
 
     learning_alg = RandomLtsDiscovery(lts.get_input_alphabet(), sul, lts, 200)
 
-    learning_alg.run(visualize=True, step_by_step=True, print_statistics=True)
+    learning_alg.run(print_statistics=True)
